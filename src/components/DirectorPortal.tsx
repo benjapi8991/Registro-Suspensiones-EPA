@@ -199,8 +199,8 @@ export function DirectorPortal({
                       <th className="px-4 py-3">Fecha</th>
                       <th className="px-4 py-3">Tipo y jornada</th>
                       <th className="px-4 py-3">Motivo</th>
-                      <th className="px-4 py-3">Evidencia</th>
                       <th className="px-4 py-3">Planificación</th>
+                      <th className="px-4 py-3">Evidencia</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -221,46 +221,6 @@ export function DirectorPortal({
                           </td>
                           <td className="px-4 py-3 align-top text-slate-700 leading-relaxed max-w-md">
                             {r.reason}
-                          </td>
-                          <td className="px-4 py-3 align-top whitespace-nowrap">
-                            {r.evidence ? (
-                              <div className="flex flex-col gap-1">
-                                <span
-                                  className="text-xs font-medium text-emerald-700 truncate max-w-[160px]"
-                                  title={r.evidence.name}
-                                >
-                                  {r.evidence.name}
-                                </span>
-                                <div className="flex items-center gap-3 text-xs">
-                                  <button
-                                    type="button"
-                                    onClick={() => onDownloadFile(r, 'evidence')}
-                                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline w-fit cursor-pointer"
-                                  >
-                                    <Download className="w-3 h-3" aria-hidden="true" />
-                                    <span>Descargar</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onDeleteFile(r, 'evidence')}
-                                    className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-800 hover:underline w-fit cursor-pointer"
-                                    title="Eliminar evidencia para subir otra"
-                                  >
-                                    <Trash2 className="w-3 h-3" aria-hidden="true" />
-                                    <span>Eliminar</span>
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => onOpenUpload(r, 'evidence')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold transition-colors cursor-pointer"
-                              >
-                                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Subir evidencia</span>
-                              </button>
-                            )}
                           </td>
                           <td className="px-4 py-3 align-top whitespace-nowrap">
                             {isEmergencia || isCaue ? (
@@ -320,6 +280,46 @@ export function DirectorPortal({
                               </button>
                             )}
                           </td>
+                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                            {r.evidence ? (
+                              <div className="flex flex-col gap-1">
+                                <span
+                                  className="text-xs font-medium text-emerald-700 truncate max-w-[160px]"
+                                  title={r.evidence.name}
+                                >
+                                  {r.evidence.name}
+                                </span>
+                                <div className="flex items-center gap-3 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => onDownloadFile(r, 'evidence')}
+                                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline w-fit cursor-pointer"
+                                  >
+                                    <Download className="w-3 h-3" aria-hidden="true" />
+                                    <span>Descargar</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteFile(r, 'evidence')}
+                                    className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-800 hover:underline w-fit cursor-pointer"
+                                    title="Eliminar evidencia para subir otra"
+                                  >
+                                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                    <span>Eliminar</span>
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onOpenUpload(r, 'evidence')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Subir evidencia</span>
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
@@ -343,37 +343,6 @@ export function DirectorPortal({
                       </div>
                       <p className="text-sm text-slate-700 leading-relaxed">{r.reason}</p>
                       <div className="flex flex-wrap gap-2 pt-1">
-                        {r.evidence ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onDownloadFile(r, 'evidence')}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold cursor-pointer"
-                            >
-                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Evidencia</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteFile(r, 'evidence')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
-                              aria-label="Eliminar evidencia"
-                              title="Eliminar evidencia"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Eliminar</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onOpenUpload(r, 'evidence')}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold cursor-pointer"
-                          >
-                            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Subir evidencia</span>
-                          </button>
-                        )}
                         {!isEmergencia && !isCaue && (
                           r.planning ? (
                             <div className="inline-flex flex-wrap items-center gap-2">
@@ -417,6 +386,37 @@ export function DirectorPortal({
                               <span>Subir planificación</span>
                             </button>
                           )
+                        )}
+                        {r.evidence ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onDownloadFile(r, 'evidence')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Evidencia</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteFile(r, 'evidence')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
+                              aria-label="Eliminar evidencia"
+                              title="Eliminar evidencia"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Eliminar</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenUpload(r, 'evidence')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Subir evidencia</span>
+                          </button>
                         )}
                       </div>
                     </article>
