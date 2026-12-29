@@ -1,5 +1,6 @@
 import type { User } from 'firebase/auth';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -11,6 +12,7 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   getAdminPermissionDocId,
@@ -20,6 +22,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   AccessRequestDoc,
+  AdminNotificationDoc,
   AdminPermissionLevel,
   AdminUserDoc,
   AttachmentKind,
@@ -565,4 +568,89 @@ export async function importLegacyRecordsToFirestore(
     }
   }
   return imported;
+}
+
+export function mapFirestoreNotification(
+  id: string,
+  data: Record<string, unknown>,
+): AdminNotificationDoc {
+  const readRaw = Array.isArray(data.readByUids) ? data.readByUids : [];
+  return {
+    id,
+    recordId: String(data.recordId || ''),
+    gardenId: String(data.gardenId || ''),
+    gardenName: String(data.gardenName || ''),
+    recordDate: String(data.recordDate || ''),
+    kind: data.kind === 'planning' ? 'planning' : 'evidence',
+    fileName: String(data.fileName || 'documento'),
+    uploadedByUid: String(data.uploadedByUid || ''),
+    uploadedByEmail: String(data.uploadedByEmail || ''),
+    readByUids: readRaw.filter((u): u is string => typeof u === 'string'),
+    createdAt: timestampToIso(data.createdAt),
+  };
+}
+
+export async function createUploadNotification(params: {
+  recordId: string;
+  gardenName: string;
+  recordDate: string;
+  kind: AttachmentKind;
+  fileName: string;
+  uploadedByUid: string;
+  uploadedByEmail: string;
+}): Promise<void> {
+  const safeSuffix = Math.random().toString(36).slice(2, 8);
+  const notifId = `notif-${Date.now()}-${safeSuffix}`;
+  const gardenId = slugifyGardenId(params.gardenName);
+  const path = `notifications/${notifId}`;
+
+  try {
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      recordId: params.recordId,
+      gardenId,
+      gardenName: params.gardenName.slice(0, 140),
+      recordDate: params.recordDate,
+      kind: params.kind,
+      fileName: (params.fileName || 'archivo').slice(0, 240),
+      uploadedByUid: params.uploadedByUid,
+      uploadedByEmail: params.uploadedByEmail.trim().toLowerCase().slice(0, 160),
+      readByUids: [],
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function markNotificationRead(
+  notifId: string,
+  adminUid: string,
+): Promise<void> {
+  const path = `notifications/${notifId}`;
+  try {
+    await updateDoc(doc(db, 'notifications', notifId), {
+      readByUids: arrayUnion(adminUid),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markAllNotificationsRead(
+  unreadNotifIds: string[],
+  adminUid: string,
+): Promise<void> {
+  if (unreadNotifIds.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const notifId of unreadNotifIds) {
+      batch.update(doc(db, 'notifications', notifId), {
+        readByUids: arrayUnion(adminUid),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'notifications');
+  }
 }

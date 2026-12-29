@@ -176,6 +176,22 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recordId', 'gardenId', 'gardenName', 'recordDate', 'kind', 'fileName', 'uploadedByUid', 'uploadedByEmail', 'readByUids', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recordId', 'gardenId', 'gardenName', 'recordDate', 'kind', 'fileName', 'uploadedByUid', 'uploadedByEmail', 'readByUids', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.recordId)
+        && isValidId(data.gardenId)
+        && data.gardenName is string && data.gardenName.size() >= 1 && data.gardenName.size() <= 140
+        && data.recordDate is string && data.recordDate.size() == 10 && data.recordDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.kind in ['planning', 'evidence']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240
+        && isValidId(data.uploadedByUid)
+        && isInstitutionalEmail(data.uploadedByEmail)
+        && data.readByUids is list && data.readByUids.size() <= 10
+        && data.createdAt is timestamp;
+    }
+
     // Gardens directory (non-PII metadata: name + RBD)
     match /gardens/{gardenId} {
       allow get: if isInstitutional() && isValidId(gardenId);
@@ -325,6 +341,29 @@ service cloud.firestore {
           ))
       );
       allow delete: if isAdminEditor() && isValidId(recordId);
+    }
+
+    // Real-time upload notifications created by directors for Encargadas
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if hasDirectorProfile()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().id == notifId
+        && incoming().gardenId == directorGardenId()
+        && incoming().uploadedByUid == request.auth.uid
+        && incoming().uploadedByEmail.lower() == request.auth.token.email.lower()
+        && incoming().readByUids.size() == 0
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids'])
+        && incoming().readByUids.size() >= existing().readByUids.size()
+        && incoming().readByUids.hasAll(existing().readByUids)
+        && incoming().readByUids.removeAll(existing().readByUids).hasOnly([request.auth.uid]);
+      allow delete: if false;
     }
   }
 }

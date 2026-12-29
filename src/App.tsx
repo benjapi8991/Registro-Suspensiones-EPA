@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { AccessManagerModal } from './components/AccessManagerModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthorizationModal } from './components/AuthorizationModal';
@@ -28,6 +28,7 @@ import {
 } from './firebase';
 import type {
   AccessRequestDoc,
+  AdminNotificationDoc,
   AdminPermissionLevel,
   AttachmentKind,
   BackupPayload,
@@ -43,10 +44,14 @@ import { downloadOficioWord, exportToExcel, exportToPDF } from './utils/exports'
 import {
   approveAsDirector,
   createSuspensionRecordInDb,
+  createUploadNotification,
   deleteSuspensionRecordInDb,
   fetchAccessManagementData,
   importLegacyRecordsToFirestore,
+  mapFirestoreNotification,
   mapFirestoreRecord,
+  markAllNotificationsRead,
+  markNotificationRead,
   reassignDirectorGarden,
   rejectAccessRequest,
   resolveUserIdentity,
@@ -100,6 +105,11 @@ export default function App() {
   const [accessRequests, setAccessRequests] = useState<AccessRequestDoc[]>([]);
   const [directors, setDirectors] = useState<DirectorProfileDoc[]>([]);
   const [adminPermissions, setAdminPermissions] = useState<Record<string, AdminPermissionLevel>>({});
+  const [notifications, setNotifications] = useState<AdminNotificationDoc[]>([]);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const initialNotifsLoadedRef = useRef(false);
+  const recordsRef = useRef<SuspensionRecord[]>([]);
+  recordsRef.current = records;
 
   // Record / Upload / Delete modals
   const [recordModalOpen, setRecordModalOpen] = useState(false);
@@ -325,6 +335,52 @@ export default function App() {
     return unsubscribe;
   }, [authReady, uid, role]);
 
+  // Live notifications listener for Encargadas when directors upload documents
+  useEffect(() => {
+    if (!authReady || !uid || role !== 'admin') {
+      setNotifications([]);
+      seenNotifIdsRef.current = new Set();
+      initialNotifsLoadedRef.current = false;
+      return;
+    }
+
+    const notifQuery = query(
+      collection(db, 'notifications'),
+      orderBy('createdAt', 'desc'),
+      limit(30),
+    );
+    const unsubscribe = onSnapshot(
+      notifQuery,
+      (snapshot) => {
+        const list = snapshot.docs.map((docSnap) =>
+          mapFirestoreNotification(docSnap.id, docSnap.data() as Record<string, unknown>),
+        );
+
+        if (initialNotifsLoadedRef.current) {
+          for (const n of list) {
+            if (!seenNotifIdsRef.current.has(n.id) && !n.readByUids.includes(uid)) {
+              const docLabel = n.kind === 'planning' ? 'una planificación' : 'una evidencia';
+              showToast(`${n.gardenName} subió ${docLabel}: ${n.fileName}`, 'info');
+            }
+          }
+        } else {
+          initialNotifsLoadedRef.current = true;
+        }
+
+        const nextSeen = new Set(seenNotifIdsRef.current);
+        for (const n of list) nextSeen.add(n.id);
+        seenNotifIdsRef.current = nextSeen;
+
+        setNotifications(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'notifications');
+      },
+    );
+
+    return unsubscribe;
+  }, [authReady, uid, role, showToast]);
+
   const userEmailLower = (user?.email || '').trim().toLowerCase();
   const isSuperAdmin = role === 'admin' && isSuperAdminEmail(userEmailLower);
   const canAdminEdit =
@@ -490,6 +546,27 @@ export default function App() {
         };
 
         await updateRecordAttachmentMeta(recordId, kind, meta);
+
+        // Notify Encargadas in real time when a Director uploads a document
+        if (role === 'director' && user) {
+          const rec = recordsRef.current.find((item) => item.id === recordId);
+          if (rec) {
+            try {
+              await createUploadNotification({
+                recordId,
+                gardenName: rec.garden,
+                recordDate: rec.date,
+                kind,
+                fileName: file.name,
+                uploadedByUid: user.uid,
+                uploadedByEmail: user.email || '',
+              });
+            } catch {
+              // Keep upload successful even if notification write fails transiently
+            }
+          }
+        }
+
         setUploadModalState({ open: false, record: null, kind: 'evidence' });
         showToast(
           kind === 'planning'
@@ -501,8 +578,35 @@ export default function App() {
         showToast('No se pudo guardar el archivo seleccionado', 'error');
       }
     },
-    [role, canAdminEdit, showToast],
+    [role, user, canAdminEdit, showToast],
   );
+
+  const handleMarkNotificationRead = useCallback(
+    async (notifId: string) => {
+      if (!user) return;
+      const target = notifications.find((n) => n.id === notifId);
+      if (!target || target.readByUids.includes(user.uid)) return;
+      try {
+        await markNotificationRead(notifId, user.uid);
+      } catch {
+        // Non-blocking
+      }
+    },
+    [user, notifications],
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    if (!user) return;
+    const unreadIds = notifications
+      .filter((n) => !n.readByUids.includes(user.uid))
+      .map((n) => n.id);
+    if (unreadIds.length === 0) return;
+    try {
+      await markAllNotificationsRead(unreadIds, user.uid);
+    } catch {
+      showToast('No se pudieron marcar las notificaciones como leídas', 'error');
+    }
+  }, [user, notifications, showToast]);
 
   const handleSavePlanningAuthorization = useCallback(
     async (
@@ -792,10 +896,12 @@ export default function App() {
 
       {role === 'admin' && user && (
         <AdminDashboard
+          currentUserUid={user.uid}
           userEmail={user.email || ''}
           canEdit={canAdminEdit}
           isSuperAdmin={isSuperAdmin}
           records={records}
+          notifications={notifications}
           rbds={rbds}
           pendingRequestsCount={pendingRequestsCount}
           legacyRecordsCount={legacyRecordsCount}
@@ -824,6 +930,8 @@ export default function App() {
           onOpenAuthorization={(rec, initialStatus) =>
             setAuthModalState({ open: true, record: rec, initialStatus })
           }
+          onMarkNotificationRead={(notifId) => void handleMarkNotificationRead(notifId)}
+          onMarkAllNotificationsRead={() => void handleMarkAllNotificationsRead()}
           onOpenAccessManager={() => {
             setAccessManagerOpen(true);
             void loadAccessData();

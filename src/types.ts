@@ -121,6 +121,20 @@ export interface ToastMessage {
   kind: ToastKind;
 }
 
+export interface AdminNotificationDoc {
+  id: string;
+  recordId: string;
+  gardenId: string;
+  gardenName: string;
+  recordDate: string; // YYYY-MM-DD
+  kind: AttachmentKind;
+  fileName: string;
+  uploadedByUid: string;
+  uploadedByEmail: string;
+  readByUids: string[];
+  createdAt: string;
+}
+
 export interface BackupPayload {
   version: number;
   exportedAt: string;

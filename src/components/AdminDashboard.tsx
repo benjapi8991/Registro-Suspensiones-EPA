@@ -32,20 +32,24 @@ import {
   LIMITS,
 } from '../data/gardens';
 import type {
+  AdminNotificationDoc,
   AttachmentKind,
   PlanningAuthorizationStatus,
   SuspensionRecord,
   SuspensionType,
 } from '../types';
 import { BrandWordmark, EpaStripe } from './BrandMark';
+import { NotificationsBell } from './NotificationsBell';
 import { OrientacionesSection } from './OrientacionesSection';
 import { TypeLabel } from './TypeLabel';
 
 interface AdminDashboardProps {
+  currentUserUid: string;
   userEmail: string;
   canEdit: boolean;
   isSuperAdmin: boolean;
   records: SuspensionRecord[];
+  notifications: AdminNotificationDoc[];
   rbds: Record<string, string>;
   pendingRequestsCount: number;
   legacyRecordsCount: number;
@@ -65,6 +69,8 @@ interface AdminDashboardProps {
     record: SuspensionRecord,
     initialStatus?: PlanningAuthorizationStatus,
   ) => void;
+  onMarkNotificationRead: (notifId: string) => void;
+  onMarkAllNotificationsRead: () => void;
   onOpenAccessManager: () => void;
   onLogout: () => void;
 }
@@ -72,10 +78,12 @@ interface AdminDashboardProps {
 type AdminSection = 'gardens' | 'records';
 
 export function AdminDashboard({
+  currentUserUid,
   userEmail,
   canEdit,
   isSuperAdmin,
   records,
+  notifications,
   rbds,
   pendingRequestsCount,
   legacyRecordsCount,
@@ -92,6 +100,8 @@ export function AdminDashboard({
   onDownloadFile,
   onDownloadOficio,
   onOpenAuthorization,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   onOpenAccessManager,
   onLogout,
 }: AdminDashboardProps) {
@@ -404,6 +414,17 @@ export function AdminDashboard({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <NotificationsBell
+                currentUserUid={currentUserUid}
+                notifications={notifications}
+                onSelectNotification={(notif) => {
+                  onMarkNotificationRead(notif.id);
+                  setFilterGarden(notif.gardenName);
+                  setFilterType('');
+                  setSection('records');
+                }}
+                onMarkAllRead={onMarkAllNotificationsRead}
+              />
               {canEdit ? (
                 <button
                   type="button"

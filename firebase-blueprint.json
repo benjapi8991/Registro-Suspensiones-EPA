@@ -278,6 +278,76 @@
         }
       },
       "required": ["id", "gardenId", "garden", "rbd", "date", "duration", "type", "reason", "evidence", "planning", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Real-time notification created when a director uploads a planning or evidence document.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gardenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gardenName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "recordDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["planning", "evidence"]
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uploadedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$"
+        },
+        "readByUids": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "recordId", "gardenId", "gardenName", "recordDate", "kind", "fileName", "uploadedByUid", "uploadedByEmail", "readByUids", "createdAt"]
     }
   },
   "firestore": {
@@ -304,6 +374,10 @@
     "/suspensionRecords/{recordId}": {
       "schema": { "$ref": "#/entities/SuspensionRecord" },
       "description": "Suspension records for all 27 gardens. Editor Encargadas manage all records; viewer Encargadas read all records; directors read and update evidence/planning metadata only for their assigned garden."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "Real-time notifications created by verified directors when uploading planning or evidence files; read and marked as read by Encargadas."
     }
   }
 }
