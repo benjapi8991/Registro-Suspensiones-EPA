@@ -1,5 +1,19 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Download, Eye, X } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
+  Eye,
+  Info,
+  Loader2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { formatFileSize } from '../data/gardens';
+import type { PlanningModality, PlanningReviewResult } from '../types';
+import { reviewPlanningFile } from '../utils/planningReviewer';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 export const ORIENTACIONES_PDF_URL =
@@ -13,15 +27,57 @@ interface OrientacionesSectionProps {
 
 export function OrientacionesSection({ compact = false }: OrientacionesSectionProps) {
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [reviewerOpen, setReviewerOpen] = useState(false);
+  const [modality, setModality] = useState<PlanningModality>('B');
+  const [targetDate, setTargetDate] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewResult, setReviewResult] = useState<PlanningReviewResult | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!viewerOpen) return;
+    if (!viewerOpen && !reviewerOpen) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setViewerOpen(false);
+      if (e.key === 'Escape' && !reviewing) {
+        setViewerOpen(false);
+        setReviewerOpen(false);
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewerOpen]);
+  }, [viewerOpen, reviewerOpen, reviewing]);
+
+  function openReviewer() {
+    setSelectedFile(null);
+    setReviewResult(null);
+    setReviewError(null);
+    setReviewerOpen(true);
+  }
+
+  async function handleRunReview() {
+    if (!selectedFile) return;
+    setReviewing(true);
+    setReviewResult(null);
+    setReviewError(null);
+    try {
+      const result = await reviewPlanningFile(selectedFile, {
+        modality,
+        suspensionDate: targetDate || undefined,
+      });
+      setReviewResult(result);
+    } catch (err) {
+      setReviewError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo revisar el archivo seleccionado.',
+      );
+    } finally {
+      setReviewing(false);
+    }
+  }
+
+  const requiredCriteria = reviewResult?.criteria.filter((c) => c.required) ?? [];
+  const passedRequiredCount = requiredCriteria.filter((c) => c.status === 'cumple').length;
 
   return (
     <>
@@ -55,7 +111,15 @@ export function OrientacionesSection({ compact = false }: OrientacionesSectionPr
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 sm:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={openReviewer}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Revisar planificación</span>
+            </button>
             <button
               type="button"
               onClick={() => setViewerOpen(true)}
@@ -122,6 +186,242 @@ export function OrientacionesSection({ compact = false }: OrientacionesSectionPr
                 url={ORIENTACIONES_PDF_URL}
                 downloadFilename={ORIENTACIONES_FILENAME}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reviewerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="standalone-reviewer-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
+              <div>
+                <h2 id="standalone-reviewer-title" className="font-bold text-base text-slate-900">
+                  Revisar planificación según orientaciones
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Comprueba punto por punto si un PDF o Word (.docx) cumple los requisitos oficiales.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={reviewing}
+                onClick={() => setReviewerOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 transition-colors cursor-pointer"
+                aria-label="Cerrar revisor"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1">
+              <fieldset className="space-y-2">
+                <legend className="text-xs font-semibold text-slate-700">
+                  Modalidad de la jornada
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      modality === 'A'
+                        ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-500/30'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="standalone-modality"
+                      checked={modality === 'A'}
+                      onChange={() => {
+                        setModality('A');
+                        setReviewResult(null);
+                      }}
+                      className="mt-0.5 text-sky-600"
+                    />
+                    <span className="text-xs leading-snug">
+                      <strong className="block text-slate-900">Modalidad A · Fuera del jardín</strong>
+                      <span className="text-slate-600">10 días hábiles de anticipación</span>
+                    </span>
+                  </label>
+                  <label
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      modality === 'B'
+                        ? 'border-lime-600 bg-lime-50/70 ring-1 ring-lime-600/30'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="standalone-modality"
+                      checked={modality === 'B'}
+                      onChange={() => {
+                        setModality('B');
+                        setReviewResult(null);
+                      }}
+                      className="mt-0.5 text-lime-600"
+                    />
+                    <span className="text-xs leading-snug">
+                      <strong className="block text-slate-900">Modalidad B · Dentro del jardín</strong>
+                      <span className="text-slate-600">5 días hábiles de anticipación</span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="standalone-date-input"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Fecha de la suspensión (opcional)
+                  </label>
+                  <input
+                    id="standalone-date-input"
+                    type="date"
+                    value={targetDate}
+                    onChange={(e) => {
+                      setTargetDate(e.target.value);
+                      setReviewResult(null);
+                    }}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="standalone-file-input"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Archivo (PDF o Word .docx)
+                  </label>
+                  <input
+                    id="standalone-file-input"
+                    type="file"
+                    accept=".pdf,.docx"
+                    onChange={(e) => {
+                      setSelectedFile(e.target.files?.[0] || null);
+                      setReviewResult(null);
+                      setReviewError(null);
+                    }}
+                    className="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-200 file:text-xs file:font-semibold file:bg-slate-50 file:text-slate-800 hover:file:bg-slate-100 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {selectedFile && (
+                <p className="text-xs text-slate-500">
+                  Archivo: <span className="font-medium text-slate-800">{selectedFile.name}</span>{' '}
+                  ({formatFileSize(selectedFile.size)})
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={!selectedFile || reviewing}
+                onClick={() => void handleRunReview()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                {reviewing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Analizando planificación...</span>
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
+                    <span>Revisar planificación</span>
+                  </>
+                )}
+              </button>
+
+              {reviewError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex items-start gap-2.5 text-xs text-rose-900">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">{reviewError}</p>
+                </div>
+              )}
+
+              {reviewResult && (
+                <div className="space-y-3">
+                  <div
+                    className={`rounded-xl border px-4 py-3.5 flex items-start gap-3 ${
+                      reviewResult.approved
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                        : 'border-rose-200 bg-rose-50 text-rose-950'
+                    }`}
+                  >
+                    {reviewResult.approved ? (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    ) : (
+                      <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    )}
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-sm font-bold leading-snug">
+                        {reviewResult.approved
+                          ? 'Cumple con todos los criterios obligatorios'
+                          : `No cumple aún (${passedRequiredCount}/${requiredCriteria.length} obligatorios aprobados)`}
+                      </p>
+                      <p className="text-xs leading-relaxed opacity-90">{reviewResult.summary}</p>
+                    </div>
+                  </div>
+
+                  <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    {reviewResult.criteria.map((c) => {
+                      const isCumple = c.status === 'cumple';
+                      const isNoCumple = c.status === 'no_cumple';
+                      return (
+                        <li
+                          key={c.id}
+                          className={`p-3.5 flex items-start gap-3 ${
+                            isCumple ? 'bg-emerald-50/30' : isNoCumple ? 'bg-rose-50/40' : 'bg-white'
+                          }`}
+                        >
+                          {isCumple ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+                          ) : isNoCumple ? (
+                            <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                          ) : (
+                            <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true" />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900">{c.title}</span>
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                  isCumple
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : isNoCumple
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-sky-100 text-sky-800'
+                                }`}
+                              >
+                                {isCumple ? 'Cumple' : isNoCumple ? 'No cumple' : 'Informativo'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 leading-relaxed">{c.detail}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+              <button
+                type="button"
+                disabled={reviewing}
+                onClick={() => setReviewerOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Cerrar
+              </button>
             </div>
           </div>
         </div>

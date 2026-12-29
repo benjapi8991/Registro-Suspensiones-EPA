@@ -16,6 +16,7 @@ import type {
   PlanningReviewResult,
   SuspensionRecord,
 } from '../types';
+import { reviewPlanningFile } from '../utils/planningReviewer';
 
 export interface PlanningApprovalPayload {
   webApproved: boolean;
@@ -35,21 +36,6 @@ interface UploadModalProps {
     planningApproval?: PlanningApprovalPayload,
   ) => Promise<void>;
 }
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      resolve(commaIdx !== -1 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(reader.error || new Error('No se pudo leer el archivo.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-const MAX_REVIEW_BYTES = 10 * 1024 * 1024;
 
 export function UploadModal({ open, record, kind, onClose, onUpload }: UploadModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -105,60 +91,22 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
   async function handleReviewPlanning() {
     if (!record || !selectedFile) return;
 
-    const lower = selectedFile.name.toLowerCase();
-    if (lower.endsWith('.doc') && !lower.endsWith('.docx')) {
-      setReviewError(
-        'El formato antiguo (.doc) no admite lectura automática. Guarda el archivo como PDF o Word (.docx) y vuelve a intentarlo.',
-      );
-      return;
-    }
-    if (/\.(jpe?g|png|webp|gif)$/i.test(lower)) {
-      setReviewError(
-        'Para revisar automáticamente el contenido se necesita un PDF o Word (.docx) con texto seleccionable. Exporta tu planificación como PDF o .docx e intenta nuevamente.',
-      );
-      return;
-    }
-    if (selectedFile.size > MAX_REVIEW_BYTES) {
-      setReviewError(
-        'El archivo supera los 10 MB permitidos para la revisión automática. Exporta un PDF más liviano.',
-      );
-      return;
-    }
-
     setReviewing(true);
     setReviewError(null);
     setReviewResult(null);
 
     try {
-      const dataBase64 = await readFileAsBase64(selectedFile);
-      const response = await fetch('/api/review-planning', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName: selectedFile.name,
-          mimeType: selectedFile.type,
-          dataBase64,
-          modality,
-          gardenName: record.garden,
-          suspensionDate: record.date,
-        }),
+      const result = await reviewPlanningFile(selectedFile, {
+        modality,
+        gardenName: record.garden,
+        suspensionDate: record.date,
       });
-
-      const payload = (await response.json().catch(() => ({}))) as PlanningReviewResult & {
-        error?: string;
-      };
-
-      if (!response.ok) {
-        setReviewError(
-          payload.error || 'No se pudo revisar el documento. Intenta nuevamente.',
-        );
-        return;
-      }
-
-      setReviewResult(payload);
-    } catch {
+      setReviewResult(result);
+    } catch (err) {
       setReviewError(
-        'No fue posible conectar con el servicio de revisión. Verifica tu conexión e intenta nuevamente.',
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo revisar el documento. Verifica que sea un PDF o Word (.docx) con texto legible.',
       );
     } finally {
       setReviewing(false);
@@ -230,11 +178,11 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
                   <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" aria-hidden="true" />
                   <p>
                     Sube tu planificación en <strong>PDF</strong> o <strong>Word (.docx)</strong> y
-                    la página web leerá el documento para indicarte punto por punto si{' '}
-                    <strong>cumple</strong> o <strong>no cumple</strong> con las Orientaciones
-                    oficiales del{' '}
+                    la página web la analizará directamente en tu navegador para indicarte punto por
+                    punto si <strong>cumple</strong> o <strong>no cumple</strong> con las
+                    Orientaciones oficiales del{' '}
                     <strong>Servicio Local de Educación Pública de Aconcagua</strong>. Solo podrás
-                    guardarla cuando cumpla con todos los criterios obligatorios.
+                    guardarla cuando apruebe todos los criterios obligatorios.
                   </p>
                 </div>
 
@@ -310,9 +258,7 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
                 id="upload-file-input"
                 type="file"
                 required
-                accept={
-                  isPlanning ? '.pdf,.docx' : '.pdf,.doc,.docx,.jpg,.jpeg,.png,.webp'
-                }
+                accept={isPlanning ? '.pdf,.docx' : '.pdf,.doc,.docx,.jpg,.jpeg,.png,.webp'}
                 onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
                 className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border file:border-slate-200 file:text-xs file:font-semibold file:bg-slate-50 file:text-slate-800 hover:file:bg-slate-100 cursor-pointer"
               />
