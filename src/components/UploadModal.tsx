@@ -278,10 +278,6 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
                     <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>Aviso a las familias y comunidad educativa.</span>
                   </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>Copia de la Resolución o Decreto de autorización del sostenedor.</span>
-                  </li>
                 </ul>
               </div>
             )}
