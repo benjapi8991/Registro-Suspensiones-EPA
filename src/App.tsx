@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { AccessManagerModal } from './components/AccessManagerModal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { AuthorizationModal } from './components/AuthorizationModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DirectorPortal } from './components/DirectorPortal';
 import { FilePreviewModal } from './components/FilePreviewModal';
@@ -31,6 +32,7 @@ import type {
   AttachmentKind,
   BackupPayload,
   DirectorProfileDoc,
+  PlanningAuthorizationStatus,
   StoredFileMeta,
   SuspensionRecord,
   ToastKind,
@@ -51,6 +53,7 @@ import {
   revokeDirectorProfile,
   setAdminPermission,
   submitOrUpdateAccessRequest,
+  updatePlanningAuthorization,
   updateRecordAttachmentMeta,
   updateSuspensionRecordInDb,
   upsertGardenRbd,
@@ -130,6 +133,11 @@ export default function App() {
     record: SuspensionRecord;
     kind: AttachmentKind;
   } | null>(null);
+  const [authModalState, setAuthModalState] = useState<{
+    open: boolean;
+    record: SuspensionRecord | null;
+    initialStatus?: PlanningAuthorizationStatus;
+  }>({ open: false, record: null });
 
   const showToast = useCallback((message: string, kind: ToastKind = 'info') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -496,6 +504,37 @@ export default function App() {
     [role, canAdminEdit, showToast],
   );
 
+  const handleSavePlanningAuthorization = useCallback(
+    async (
+      recordId: string,
+      status: PlanningAuthorizationStatus,
+      note: string,
+    ) => {
+      if (!user || !canAdminEdit) {
+        showToast('Tu cuenta está configurada en modo solo lectura', 'warning');
+        return;
+      }
+      try {
+        await updatePlanningAuthorization(recordId, {
+          status,
+          byEmail: (user.email || '').trim().toLowerCase(),
+          at: new Date().toISOString(),
+          ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}),
+        });
+        setAuthModalState({ open: false, record: null });
+        showToast(
+          status === 'autorizada'
+            ? 'Planificación marcada como Autorizada'
+            : 'Planificación marcada como No autorizada',
+          status === 'autorizada' ? 'success' : 'info',
+        );
+      } catch {
+        showToast('No se pudo guardar la autorización', 'error');
+      }
+    },
+    [user, canAdminEdit, showToast],
+  );
+
   const handleConfirmDeleteAttachment = useCallback(async () => {
     if (!deletingAttachment) return;
     if (role === 'admin' && !canAdminEdit) {
@@ -782,6 +821,9 @@ export default function App() {
           onPreviewFile={(rec, kind) => void handlePreviewFile(rec, kind)}
           onDownloadFile={(rec, kind) => void handleDownloadFile(rec, kind)}
           onDownloadOficio={handleDownloadOficio}
+          onOpenAuthorization={(rec, initialStatus) =>
+            setAuthModalState({ open: true, record: rec, initialStatus })
+          }
           onOpenAccessManager={() => {
             setAccessManagerOpen(true);
             void loadAccessData();
@@ -881,6 +923,7 @@ export default function App() {
         gardenName={previewState.record?.garden || ''}
         kind={previewState.kind}
         fileMeta={previewState.fileMeta}
+        planningAuthorization={previewState.record?.planningAuthorization}
         dataUrl={previewState.dataUrl}
         loading={previewState.loading}
         onClose={() =>
@@ -938,6 +981,14 @@ export default function App() {
         confirmLabel="Eliminar documento"
         onCancel={() => setDeletingAttachment(null)}
         onConfirm={() => void handleConfirmDeleteAttachment()}
+      />
+
+      <AuthorizationModal
+        open={authModalState.open}
+        record={authModalState.record}
+        initialStatus={authModalState.initialStatus}
+        onClose={() => setAuthModalState({ open: false, record: null })}
+        onSave={handleSavePlanningAuthorization}
       />
     </>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Download, FileText, X } from 'lucide-react';
 import { formatFileSize } from '../data/gardens';
-import type { AttachmentKind, StoredFileMeta } from '../types';
+import type { AttachmentKind, PlanningAuthorization, StoredFileMeta } from '../types';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 interface FilePreviewModalProps {
@@ -9,6 +9,7 @@ interface FilePreviewModalProps {
   gardenName: string;
   kind: AttachmentKind;
   fileMeta: StoredFileMeta | null;
+  planningAuthorization?: PlanningAuthorization | null;
   dataUrl: string | null;
   loading: boolean;
   onClose: () => void;
@@ -42,6 +43,7 @@ export function FilePreviewModal({
   gardenName,
   kind,
   fileMeta,
+  planningAuthorization,
   dataUrl,
   loading,
   onClose,
@@ -114,6 +116,13 @@ export function FilePreviewModal({
                 ? fileMeta.webApproved
                   ? ' · Visada por la página web'
                   : ' · No visada por la página web'
+                : ''}
+              {kind === 'planning'
+                ? planningAuthorization?.status === 'autorizada'
+                  ? ' · Autorizada'
+                  : planningAuthorization?.status === 'no_autorizada'
+                    ? ' · No autorizada'
+                    : ' · Pendiente de autorización'
                 : ''}
             </p>
           </div>

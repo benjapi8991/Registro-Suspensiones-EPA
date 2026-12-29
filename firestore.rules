@@ -101,6 +101,18 @@ service cloud.firestore {
       );
     }
 
+    function isValidPlanningAuthorization(authData) {
+      return authData == null || (
+        authData is map
+        && authData.keys().hasAll(['status', 'byEmail', 'at'])
+        && authData.keys().hasOnly(['status', 'note', 'byEmail', 'at'])
+        && authData.status in ['autorizada', 'no_autorizada']
+        && isInstitutionalEmail(authData.byEmail)
+        && authData.at is string && authData.at.size() >= 1 && authData.at.size() <= 40
+        && (!('note' in authData) || (authData.note is string && authData.note.size() <= 500))
+      );
+    }
+
     function isValidGarden(data) {
       return data.keys().hasAll(['id', 'name', 'rbd', 'updatedAt'])
         && data.keys().hasOnly(['id', 'name', 'rbd', 'updatedAt'])
@@ -147,7 +159,7 @@ service cloud.firestore {
 
     function isValidSuspensionRecord(data) {
       return data.keys().hasAll(['id', 'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'planningAuthorization', 'createdByUid', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.gardenId)
         && data.garden is string && data.garden.size() >= 1 && data.garden.size() <= 140
@@ -158,6 +170,7 @@ service cloud.firestore {
         && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 1200
         && isValidAttachmentMeta(data.evidence)
         && isValidAttachmentMeta(data.planning)
+        && (!('planningAuthorization' in data) || isValidPlanningAuthorization(data.planningAuthorization))
         && isValidId(data.createdByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -288,8 +301,13 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'updatedAt'
-          ]))
+            'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'planningAuthorization', 'updatedAt'
+          ])
+          && (
+            !('planningAuthorization' in incoming().diff(existing()).affectedKeys())
+            || incoming().planningAuthorization == null
+            || incoming().planningAuthorization.byEmail.lower() == request.auth.token.email.lower()
+          ))
         ||
         (hasDirectorProfile()
           && existing().gardenId == directorGardenId()
@@ -298,7 +316,13 @@ service cloud.firestore {
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['evidence', 'planning', 'updatedAt']))
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['evidence', 'planning', 'updatedAt'])
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['planning', 'planningAuthorization', 'updatedAt'])
+              && incoming().planningAuthorization == null
+            )
+          ))
       );
       allow delete: if isAdminEditor() && isValidId(recordId);
     }

@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  Clock,
   Download,
   Eye,
   FileSpreadsheet,
@@ -19,6 +20,7 @@ import {
   Upload,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   formatBalanceNumber,
@@ -29,7 +31,12 @@ import {
   getGardenStats,
   LIMITS,
 } from '../data/gardens';
-import type { AttachmentKind, SuspensionRecord, SuspensionType } from '../types';
+import type {
+  AttachmentKind,
+  PlanningAuthorizationStatus,
+  SuspensionRecord,
+  SuspensionType,
+} from '../types';
 import { BrandWordmark, EpaStripe } from './BrandMark';
 import { OrientacionesSection } from './OrientacionesSection';
 import { TypeLabel } from './TypeLabel';
@@ -54,6 +61,10 @@ interface AdminDashboardProps {
   onPreviewFile: (record: SuspensionRecord, kind: AttachmentKind) => void;
   onDownloadFile: (record: SuspensionRecord, kind: AttachmentKind) => void;
   onDownloadOficio: (record: SuspensionRecord) => void;
+  onOpenAuthorization: (
+    record: SuspensionRecord,
+    initialStatus?: PlanningAuthorizationStatus,
+  ) => void;
   onOpenAccessManager: () => void;
   onLogout: () => void;
 }
@@ -80,6 +91,7 @@ export function AdminDashboard({
   onPreviewFile,
   onDownloadFile,
   onDownloadOficio,
+  onOpenAuthorization,
   onOpenAccessManager,
   onLogout,
 }: AdminDashboardProps) {
@@ -728,6 +740,7 @@ export function AdminDashboard({
                           <th className="px-4 py-3">Motivo</th>
                           <th className="px-4 py-3">Evidencia</th>
                           <th className="px-4 py-3">Planificación</th>
+                          <th className="px-4 py-3">Autorización</th>
                           <th className="px-4 py-3 text-right">Acciones</th>
                         </tr>
                       </thead>
@@ -865,6 +878,74 @@ export function AdminDashboard({
                                   <span className="text-xs text-slate-400">Sin archivo</span>
                                 )}
                               </td>
+                              <td className="px-4 py-3 align-top">
+                                {isEmergencia || isCaue ? (
+                                  <span className="text-xs text-slate-400 whitespace-nowrap">
+                                    No requiere
+                                  </span>
+                                ) : !r.planning ? (
+                                  <span className="text-xs text-slate-400 whitespace-nowrap">
+                                    Sin planificación
+                                  </span>
+                                ) : (
+                                  <div className="flex flex-col gap-1.5 min-w-[160px] max-w-[210px]">
+                                    {r.planningAuthorization?.status === 'autorizada' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 w-fit whitespace-nowrap">
+                                        <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>Autorizada</span>
+                                      </span>
+                                    ) : r.planningAuthorization?.status === 'no_autorizada' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 w-fit whitespace-nowrap">
+                                        <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>No autorizada</span>
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 w-fit whitespace-nowrap">
+                                        <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>Pendiente autorización</span>
+                                      </span>
+                                    )}
+
+                                    {r.planningAuthorization?.note && (
+                                      <p
+                                        className="text-[11px] text-slate-600 leading-snug line-clamp-2"
+                                        title={r.planningAuthorization.note}
+                                      >
+                                        {r.planningAuthorization.note}
+                                      </p>
+                                    )}
+
+                                    {canEdit && (
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenAuthorization(r, 'autorizada')}
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                            r.planningAuthorization?.status === 'autorizada'
+                                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                              : 'border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-emerald-800'
+                                          }`}
+                                        >
+                                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                                          <span>Autorizar</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenAuthorization(r, 'no_autorizada')}
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                            r.planningAuthorization?.status === 'no_autorizada'
+                                              ? 'border-rose-300 bg-rose-50 text-rose-800'
+                                              : 'border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-300 text-slate-700 hover:text-rose-800'
+                                          }`}
+                                        >
+                                          <XCircle className="w-3 h-3" aria-hidden="true" />
+                                          <span>No autorizar</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
                               <td className="px-4 py-3 align-top text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5">
                                   {!isCaue ? (
@@ -995,6 +1076,50 @@ export function AdminDashboard({
                                       <span>No visada por la página web</span>
                                     </span>
                                   )}
+
+                                  <div className="w-full pt-1.5 flex flex-wrap items-center gap-1.5">
+                                    {r.planningAuthorization?.status === 'autorizada' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                        <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>Autorizada</span>
+                                      </span>
+                                    ) : r.planningAuthorization?.status === 'no_autorizada' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                        <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>No autorizada</span>
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                        <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>Pendiente autorización</span>
+                                      </span>
+                                    )}
+                                    {canEdit && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenAuthorization(r, 'autorizada')}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold cursor-pointer"
+                                        >
+                                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                                          <span>Autorizar</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenAuthorization(r, 'no_autorizada')}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-800 text-[11px] font-semibold cursor-pointer"
+                                        >
+                                          <XCircle className="w-3 h-3" aria-hidden="true" />
+                                          <span>No autorizar</span>
+                                        </button>
+                                      </>
+                                    )}
+                                    {r.planningAuthorization?.note && (
+                                      <p className="w-full text-[11px] text-slate-600 leading-snug">
+                                        {r.planningAuthorization.note}
+                                      </p>
+                                    )}
+                                  </div>
                                 </>
                               ) : canEdit ? (
                                 <button

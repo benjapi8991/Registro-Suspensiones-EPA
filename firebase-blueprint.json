@@ -236,6 +236,32 @@
         "planning": {
           "type": "object"
         },
+        "planningAuthorization": {
+          "type": "object",
+          "description": "Encargada authorization decision (autorizada / no_autorizada) once planning is uploaded.",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["autorizada", "no_autorizada"]
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "byEmail": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 160,
+              "pattern": "^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$"
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": ["status", "byEmail", "at"]
+        },
         "createdByUid": {
           "type": "string",
           "minLength": 1,

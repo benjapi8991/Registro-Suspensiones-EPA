@@ -24,6 +24,7 @@ import type {
   AdminUserDoc,
   AttachmentKind,
   DirectorProfileDoc,
+  PlanningAuthorization,
   StoredFileMeta,
   SuspensionDuration,
   SuspensionRecord,
@@ -64,6 +65,22 @@ function sanitizeAttachmentMeta(meta: StoredFileMeta | null): Record<string, unk
   return cleaned;
 }
 
+function parsePlanningAuthorization(raw: unknown): PlanningAuthorization | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.status !== 'autorizada' && obj.status !== 'no_autorizada') return null;
+  const byEmail = typeof obj.byEmail === 'string' ? obj.byEmail : '';
+  const at = typeof obj.at === 'string' ? obj.at : '';
+  if (!byEmail || !at) return null;
+  const note = typeof obj.note === 'string' && obj.note.trim().length > 0 ? obj.note.trim() : undefined;
+  return {
+    status: obj.status,
+    ...(note ? { note } : {}),
+    byEmail,
+    at,
+  };
+}
+
 export function mapFirestoreRecord(id: string, data: Record<string, unknown>): SuspensionRecord {
   const evidenceRaw = data.evidence as StoredFileMeta | null | undefined;
   const planningRaw = data.planning as StoredFileMeta | null | undefined;
@@ -81,6 +98,7 @@ export function mapFirestoreRecord(id: string, data: Record<string, unknown>): S
     reason: String(data.reason || ''),
     evidence: evidenceRaw ? { ...evidenceRaw } : null,
     planning: planningRaw ? { ...planningRaw } : null,
+    planningAuthorization: parsePlanningAuthorization(data.planningAuthorization),
     createdByUid: typeof data.createdByUid === 'string' ? data.createdByUid : undefined,
     createdAt: timestampToIso(data.createdAt),
     updatedAt: timestampToIso(data.updatedAt),
@@ -283,8 +301,38 @@ export async function updateRecordAttachmentMeta(
 ): Promise<void> {
   const path = `suspensionRecords/${recordId}`;
   try {
-    await updateDoc(doc(db, 'suspensionRecords', recordId), {
+    const payload: Record<string, unknown> = {
       [kind]: meta ? sanitizeAttachmentMeta(meta) : null,
+      updatedAt: serverTimestamp(),
+    };
+    if (kind === 'planning') {
+      payload.planningAuthorization = null;
+    }
+    await updateDoc(doc(db, 'suspensionRecords', recordId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePlanningAuthorization(
+  recordId: string,
+  authorization: PlanningAuthorization | null,
+): Promise<void> {
+  const path = `suspensionRecords/${recordId}`;
+  try {
+    const payload = authorization
+      ? {
+          status: authorization.status,
+          byEmail: authorization.byEmail.trim().toLowerCase().slice(0, 160),
+          at: authorization.at.slice(0, 40),
+          ...(authorization.note && authorization.note.trim().length > 0
+            ? { note: authorization.note.trim().slice(0, 500) }
+            : {}),
+        }
+      : null;
+
+    await updateDoc(doc(db, 'suspensionRecords', recordId), {
+      planningAuthorization: payload,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

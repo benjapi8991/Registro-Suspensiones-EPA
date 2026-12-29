@@ -8,6 +8,14 @@ export type AccessRequestStatus = 'pending' | 'approved' | 'rejected';
 
 export type PlanningModality = 'A' | 'B';
 export type PlanningCriterionStatus = 'cumple' | 'no_cumple' | 'informativo';
+export type PlanningAuthorizationStatus = 'autorizada' | 'no_autorizada';
+
+export interface PlanningAuthorization {
+  status: PlanningAuthorizationStatus;
+  note?: string;
+  byEmail: string;
+  at: string;
+}
 
 export interface PlanningReviewCriterion {
   id: string;
@@ -51,6 +59,7 @@ export interface SuspensionRecord {
   reason: string;
   evidence: StoredFileMeta | null;
   planning: StoredFileMeta | null;
+  planningAuthorization?: PlanningAuthorization | null;
   createdByUid?: string;
   createdAt?: string;
   updatedAt?: string;

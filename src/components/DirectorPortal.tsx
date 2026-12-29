@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, Info, LogOut, Trash2, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Download,
+  Info,
+  LogOut,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react';
 import {
   formatBalanceNumber,
   formatDateCL,
@@ -201,6 +211,7 @@ export function DirectorPortal({
                       <th className="px-4 py-3">Motivo</th>
                       <th className="px-4 py-3">Planificación</th>
                       <th className="px-4 py-3">Evidencia</th>
+                      <th className="px-4 py-3">Autorización</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -320,6 +331,41 @@ export function DirectorPortal({
                               </button>
                             )}
                           </td>
+                          <td className="px-4 py-3 align-top">
+                            {isEmergencia || isCaue ? (
+                              <span className="text-xs text-slate-400 whitespace-nowrap">
+                                No requiere
+                              </span>
+                            ) : !r.planning ? (
+                              <span className="text-xs text-slate-400 whitespace-nowrap">
+                                Sin planificación
+                              </span>
+                            ) : (
+                              <div className="flex flex-col gap-1 min-w-[150px] max-w-[210px]">
+                                {r.planningAuthorization?.status === 'autorizada' ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 w-fit whitespace-nowrap">
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>Autorizada</span>
+                                  </span>
+                                ) : r.planningAuthorization?.status === 'no_autorizada' ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 w-fit whitespace-nowrap">
+                                    <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>No autorizada</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 w-fit whitespace-nowrap">
+                                    <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>Pendiente de autorización</span>
+                                  </span>
+                                )}
+                                {r.planningAuthorization?.note && (
+                                  <p className="text-[11px] text-slate-600 leading-snug">
+                                    {r.planningAuthorization.note}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
@@ -375,6 +421,30 @@ export function DirectorPortal({
                                   <span>No visada por la página web</span>
                                 </span>
                               )}
+
+                              <div className="w-full pt-1 flex flex-wrap items-center gap-1.5">
+                                {r.planningAuthorization?.status === 'autorizada' ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>Autorizada</span>
+                                  </span>
+                                ) : r.planningAuthorization?.status === 'no_autorizada' ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                    <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>No autorizada</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                    <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>Pendiente de autorización</span>
+                                  </span>
+                                )}
+                                {r.planningAuthorization?.note && (
+                                  <p className="w-full text-[11px] text-slate-600 leading-snug">
+                                    {r.planningAuthorization.note}
+                                  </p>
+                                )}
+                              </div>
                             </div>
                           ) : (
                             <button
