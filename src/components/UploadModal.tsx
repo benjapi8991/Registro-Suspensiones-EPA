@@ -146,7 +146,7 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
     >
       <div
         className={`bg-white rounded-2xl border border-slate-200 shadow-xl w-full overflow-hidden flex flex-col max-h-[90vh] ${
-          isPlanning ? 'max-w-2xl' : 'max-w-md'
+          isPlanning ? 'max-w-2xl' : 'max-w-lg'
         }`}
       >
         {/* Header */}
@@ -243,6 +243,47 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
                   </div>
                 </fieldset>
               </>
+            )}
+
+            {!isPlanning && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3.5 space-y-2 text-xs text-amber-950">
+                <div className="flex items-start gap-2">
+                  <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="font-bold leading-snug">
+                    Recordatorio — Checklist de verificación para fiscalización
+                  </p>
+                </div>
+                <p className="leading-relaxed text-amber-900">
+                  Recuerda reunir y mantener disponibles los siguientes medios de verificación
+                  exigidos por las orientaciones oficiales:
+                </p>
+                <ul className="space-y-1.5 pl-1 text-amber-950">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Lista de asistencia / participantes firmada (mañana y tarde, con Nombre, RUT, Cargo y Firma).</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Planificación de la jornada.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Registro fotográfico (mínimo 5 fotos de distintos momentos).</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Acta de acuerdos o cierre firmada.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Aviso a las familias y comunidad educativa.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Copia de la Resolución o Decreto de autorización del sostenedor.</span>
+                  </li>
+                </ul>
+              </div>
             )}
 
             <div className="space-y-2">

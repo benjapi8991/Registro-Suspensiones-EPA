@@ -187,17 +187,6 @@ function extractGardenTokens(gardenName: string): string[] {
     .filter((tok) => tok.length >= 3 && !GARDEN_STOPWORDS.has(tok));
 }
 
-function extractChileanRuts(text: string): string[] {
-  const re = /\b(\d{1,2}\.?\d{3}\.?\d{3}\s*-\s*[\dkK]|\d{7,8}\s*-\s*[\dkK])\b/g;
-  const unique = new Set<string>();
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(text)) !== null) {
-    const normalizedRut = match[1].replace(/[.\s]/g, '').toUpperCase();
-    unique.add(normalizedRut);
-  }
-  return Array.from(unique);
-}
-
 function countBusinessDaysUntil(targetDateStr: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDateStr)) return null;
   const now = new Date();
@@ -781,105 +770,6 @@ function evaluatePlanningDocument(
         : `Falta completar en Vinculación PEI/PME: ${peiIssues.join('; ')}.`,
   });
 
-  // 8. Participantes (ESTRICTAMENTE exige nómina real con RUT + las 4 columnas Nombre, RUT, Cargo y Firma)
-  const partSection = sliceSection(
-    norm,
-    /\b(?:\d+\.\s*)?(?:participantes|nomina|listado de participantes|registro de participantes)\b/,
-    /\b(?:\d+\.\s*)?(?:checklist\s+de\s+verificacion|medios\s+de\s+verificacion|evidencias\s+para\s+fiscalizacion|firma\s+(?:de\s+la\s+)?directora)\b/,
-  );
-
-  // Extract raw slice of participants for accurate RUT matching (preserving case/dots)
-  const partStartRaw = rawText.search(
-    /\b(?:\d+\.\s*)?(?:participantes|n[oó]mina|listado de participantes|registro de participantes)\b/i,
-  );
-  const partRaw =
-    partStartRaw !== -1
-      ? rawText.slice(partStartRaw, Math.min(rawText.length, partStartRaw + partSection.length + 300))
-      : '';
-
-  const partIssues: string[] = [];
-  let rutsInSection: string[] = [];
-
-  if (!partSection) {
-    partIssues.push('falta la sección "Participantes"');
-  } else {
-    const requiredCols = [
-      { key: 'Nombre', found: /\bnombre\b/.test(partSection) },
-      { key: 'RUT', found: /\brut\b/.test(partSection) },
-      { key: 'Cargo', found: /\bcargo\b/.test(partSection) },
-      { key: 'Firma', found: /\bfirma/.test(partSection) },
-    ];
-    const missingCols = requiredCols.filter((c) => !c.found).map((c) => c.key);
-    if (missingCols.length > 0) {
-      partIssues.push(`faltan las columnas/campos obligatorios: ${missingCols.join(', ')}`);
-    }
-
-    rutsInSection = extractChileanRuts(partRaw);
-    if (rutsInSection.length === 0) {
-      // Check whole doc in case participants table sits as an annex after firma directora
-      const rutsAnywhere = extractChileanRuts(rawText);
-      if (rutsAnywhere.length > 0) {
-        rutsInSection = rutsAnywhere;
-      } else {
-        partIssues.push(
-          'no se encontró el registro real de participantes con RUT en el documento (no basta la instrucción "Adjuntar lista"; incluye la tabla con al menos los nombres, RUT, cargo y espacio de firma del equipo)',
-        );
-      }
-    }
-  }
-
-  criteria.push({
-    id: 'participantes',
-    title: 'Participantes (nómina con Nombre, RUT, Cargo y Firma)',
-    required: true,
-    status: partIssues.length === 0 ? 'cumple' : 'no_cumple',
-    detail:
-      partIssues.length === 0
-        ? `Registro de participantes verificado (${rutsInSection.length} ${rutsInSection.length === 1 ? 'participante' : 'participantes'} con RUT y columnas Nombre, RUT, Cargo y Firma).`
-        : `Observaciones en Participantes: ${partIssues.join('; ')}.`,
-  });
-
-  // 9. Checklist / Medios de Verificación (los 6 elementos obligatorios del Anexo 2)
-  const verifSection = sliceSection(
-    norm,
-    /\b(?:\d+\.\s*)?(?:checklist\s+de\s+verificacion|medios\s+de\s+verificacion|evidencias\s+para\s+fiscalizacion)\b/,
-    /\b(?:firma\s+(?:de\s+la\s+)?directora)\b/,
-  );
-  const verifScope = verifSection || norm;
-
-  const verifChecks = [
-    {
-      label: 'lista de asistencia firmada (mañana y tarde)',
-      found: /asistencia/.test(verifScope) && /(firma|libro)/.test(verifScope),
-    },
-    { label: 'planificación de la jornada', found: /planificacion/.test(verifScope) },
-    { label: 'registro fotográfico', found: /(fotograf|\bfoto|imagenes)/.test(verifScope) },
-    { label: 'acta de acuerdos o cierre firmada', found: /\bacta\b/.test(verifScope) },
-    {
-      label: 'aviso oportuno a familias y comunidad educativa',
-      found: /(familia|apoderado|comunidad educativa|aviso|cartel)/.test(verifScope),
-    },
-    {
-      label: 'copia de la Resolución o Decreto de autorización del sostenedor',
-      found: /(resolucion|decreto|ordinario|acto administrativo|autorizacion del sostenedor)/.test(
-        verifScope,
-      ),
-    },
-  ];
-  const missingVerif = verifChecks.filter((v) => !v.found).map((v) => v.label);
-  const mentionsMinPhotos = /(5\s*fotos|cinco\s*fotos|minimo\s*5)/.test(verifScope);
-
-  criteria.push({
-    id: 'medios_verificacion',
-    title: 'Checklist de Verificación para Fiscalización (6 medios)',
-    required: true,
-    status: missingVerif.length === 0 ? 'cumple' : 'no_cumple',
-    detail:
-      missingVerif.length === 0
-        ? `Los 6 medios de verificación exigidos están declarados${mentionsMinPhotos ? ' (incluye mínimo 5 fotos)' : ''}.`
-        : `Falta declarar en el checklist de verificación: ${missingVerif.join(', ')}.`,
-  });
-
   // 10. Firma Directora y Fecha de Entrega REAL (no líneas vacías ___ / ___ / 2026)
   const hasFirmaDirectora =
     /(firma\s*(?:de\s*la\s*)?directora|directora\s*firma|\bfirma\b.{0,20}\bdirectora\b)/.test(
@@ -940,6 +830,16 @@ function evaluatePlanningDocument(
     required: true,
     status: plazoStatus,
     detail: plazoDetail,
+  });
+
+  // Informaciones adicionales al final de todos los criterios Cumple / No cumple
+  criteria.push({
+    id: 'participantes',
+    title: 'Lista de Participantes (se adjunta como evidencia)',
+    required: false,
+    status: 'informativo',
+    detail:
+      'La nómina de participantes (Nombre, RUT, Cargo y Firma) no se exige dentro de la planificación ni incide en su aprobación: debes subirla posteriormente en el apartado de Evidencia.',
   });
 
   // 12. Disposición común: Buen Trato y Evidencias (informativo)
