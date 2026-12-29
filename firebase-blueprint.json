@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "Garden": {
+      "title": "Garden",
+      "description": "Official EPA SLEP Aconcagua kindergarten or nursery establishment metadata (non-PII).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "rbd": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "rbd", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Encargada user granted full administrative permissions across all 27 gardens.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "grantedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "grantedByUid", "createdAt"]
+    },
+    "AdminPermission": {
+      "title": "AdminPermission",
+      "description": "Mutable permission mode (editor or viewer) assigned by the Super Encargada to managed Encargada accounts.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$"
+        },
+        "permission": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "permission", "updatedByUid", "updatedAt"]
+    },
+    "DirectorProfile": {
+      "title": "DirectorProfile",
+      "description": "Verified institutional director assigned to manage attachments for one specific garden.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "gardenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gardenName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "assignedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "gardenId", "gardenName", "assignedByUid", "createdAt", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Pending request submitted by an institutional user awaiting role or garden assignment by an Encargada.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "requestedGardenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedGardenName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "requestedGardenId", "requestedGardenName", "status", "createdAt", "updatedAt"]
+    },
+    "SuspensionRecord": {
+      "title": "SuspensionRecord",
+      "description": "2027 suspension activity record belonging to one of the 27 EPA SLEP Aconcagua gardens.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gardenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "garden": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "rbd": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "duration": {
+          "type": "string",
+          "enum": ["completo", "medio"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["tecnico", "emergencia", "caue"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "evidence": {
+          "type": "object"
+        },
+        "planning": {
+          "type": "object"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "gardenId", "garden", "rbd", "date", "duration", "type", "reason", "evidence", "planning", "createdByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/gardens/{gardenId}": {
+      "schema": { "$ref": "#/entities/Garden" },
+      "description": "Garden directory metadata (name and RBD). Read by verified institutional users, written by admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized Encargadas granted admin access. Client writes denied."
+    },
+    "/adminPermissions/{permId}": {
+      "schema": { "$ref": "#/entities/AdminPermission" },
+      "description": "Per-Encargada editor/viewer mode controlled exclusively by the Super Encargada (maira.serrano.ponce@edu.slepaconcagua.gob.cl)."
+    },
+    "/directorProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/DirectorProfile" },
+      "description": "Institutional director assignments linking a verified UID to one garden. Managed by editor Encargadas."
+    },
+    "/accessRequests/{userId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending access requests submitted by institutional Google users awaiting approval."
+    },
+    "/suspensionRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/SuspensionRecord" },
+      "description": "Suspension records for all 27 gardens. Editor Encargadas manage all records; viewer Encargadas read all records; directors read and update evidence/planning metadata only for their assigned garden."
+    }
+  }
+}

@@ -1,0 +1,306 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isInstitutionalEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 160
+        && email.lower().matches('^[^@]+@edu\\.slepaconcagua\\.gob\\.cl$');
+    }
+
+    function isInstitutional() {
+      return isVerified() && isInstitutionalEmail(request.auth.token.email);
+    }
+
+    function isSuperAdmin() {
+      return isInstitutional()
+        && request.auth.token.email.lower() == 'maira.serrano.ponce@edu.slepaconcagua.gob.cl';
+    }
+
+    function isManagedAdmin() {
+      return isInstitutional() && (
+        request.auth.token.email.lower() in [
+          'fernanda.toro@edu.slepaconcagua.gob.cl',
+          'carola.quilodran.rojas@edu.slepaconcagua.gob.cl'
+        ]
+      );
+    }
+
+    function adminPermDocId(emailLower) {
+      return emailLower == 'fernanda.toro@edu.slepaconcagua.gob.cl'
+        ? 'fernanda-toro'
+        : 'carola-quilodran-rojas';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || isManagedAdmin();
+    }
+
+    function isAdminEditor() {
+      return isSuperAdmin() || (
+        isManagedAdmin() && (
+          !exists(/databases/$(database)/documents/adminPermissions/$(adminPermDocId(request.auth.token.email.lower())))
+          || get(/databases/$(database)/documents/adminPermissions/$(adminPermDocId(request.auth.token.email.lower()))).data.permission == 'editor'
+        )
+      );
+    }
+
+    function isManagedAdminPermMatch(permId, email) {
+      return (permId == 'fernanda-toro' && email.lower() == 'fernanda.toro@edu.slepaconcagua.gob.cl')
+        || (permId == 'carola-quilodran-rojas' && email.lower() == 'carola.quilodran.rojas@edu.slepaconcagua.gob.cl');
+    }
+
+    function hasDirectorProfile() {
+      return isInstitutional() && exists(/databases/$(database)/documents/directorProfiles/$(request.auth.uid));
+    }
+
+    function directorGardenId() {
+      return get(/databases/$(database)/documents/directorProfiles/$(request.auth.uid)).data.gardenId;
+    }
+
+    function isValidAttachmentMeta(meta) {
+      return meta == null || (
+        meta is map
+        && meta.keys().hasAll(['name', 'type', 'fileId', 'uploadedAt'])
+        && meta.keys().hasOnly(['name', 'type', 'size', 'fileId', 'notebookApproved', 'webApproved', 'reviewModality', 'reviewedAt', 'uploadedAt'])
+        && meta.name is string && meta.name.size() >= 1 && meta.name.size() <= 240
+        && meta.type is string && meta.type.size() >= 1 && meta.type.size() <= 120
+        && meta.fileId is string && meta.fileId.size() >= 1 && meta.fileId.size() <= 160
+        && meta.uploadedAt is string && meta.uploadedAt.size() >= 1 && meta.uploadedAt.size() <= 40
+        && (!('size' in meta) || (meta.size is number && meta.size >= 0 && meta.size <= 100000000))
+        && (!('notebookApproved' in meta) || meta.notebookApproved is bool)
+        && (!('webApproved' in meta) || meta.webApproved is bool)
+        && (!('reviewModality' in meta) || meta.reviewModality in ['A', 'B'])
+        && (!('reviewedAt' in meta) || (meta.reviewedAt is string && meta.reviewedAt.size() <= 40))
+      );
+    }
+
+    function isValidGarden(data) {
+      return data.keys().hasAll(['id', 'name', 'rbd', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'rbd', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.rbd is string && data.rbd.size() <= 20
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminPermission(data) {
+      return data.keys().hasAll(['email', 'permission', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'permission', 'updatedByUid', 'updatedAt'])
+        && isInstitutionalEmail(data.email)
+        && data.permission in ['editor', 'viewer']
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectorProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'gardenId', 'gardenName', 'assignedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'gardenId', 'gardenName', 'assignedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isInstitutionalEmail(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidId(data.gardenId)
+        && data.gardenName is string && data.gardenName.size() >= 1 && data.gardenName.size() <= 140
+        && isValidId(data.assignedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'requestedGardenId', 'requestedGardenName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'requestedGardenId', 'requestedGardenName', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isInstitutionalEmail(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidId(data.requestedGardenId)
+        && data.requestedGardenName is string && data.requestedGardenName.size() >= 1 && data.requestedGardenName.size() <= 140
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSuspensionRecord(data) {
+      return data.keys().hasAll(['id', 'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.gardenId)
+        && data.garden is string && data.garden.size() >= 1 && data.garden.size() <= 140
+        && data.rbd is string && data.rbd.size() <= 20
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.duration in ['completo', 'medio']
+        && data.type in ['tecnico', 'emergencia', 'caue']
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 1200
+        && isValidAttachmentMeta(data.evidence)
+        && isValidAttachmentMeta(data.planning)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Gardens directory (non-PII metadata: name + RBD)
+    match /gardens/{gardenId} {
+      allow get: if isInstitutional() && isValidId(gardenId);
+      allow list: if isInstitutional();
+      allow create: if isAdminEditor()
+        && isValidId(gardenId)
+        && isValidGarden(incoming())
+        && incoming().id == gardenId
+        && incoming().updatedAt == request.time;
+      allow update: if isAdminEditor()
+        && isValidId(gardenId)
+        && isValidGarden(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'rbd', 'updatedAt']);
+      allow delete: if isAdminEditor() && isValidId(gardenId);
+    }
+
+    // Authorized Encargadas are fixed in isSuperAdmin()/isManagedAdmin(); deny all client writes to /admins
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Managed Encargada permissions (editor/viewer) — exclusively controlled by Super Encargada (Maira)
+    match /adminPermissions/{permId} {
+      allow get: if isValidId(permId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSuperAdmin()
+        && isValidId(permId)
+        && isValidAdminPermission(incoming())
+        && isManagedAdminPermMatch(permId, incoming().email)
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin()
+        && isValidId(permId)
+        && isValidAdminPermission(incoming())
+        && isManagedAdminPermMatch(permId, incoming().email)
+        && incoming().email.lower() == existing().email.lower()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['permission', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Director assignments — managed by editor Encargadas, PII isolated
+    match /directorProfiles/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isInstitutional() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isAdminEditor()
+        && isValidId(userId)
+        && isValidDirectorProfile(incoming())
+        && incoming().uid == userId
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdminEditor()
+        && isValidId(userId)
+        && isValidDirectorProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['gardenId', 'gardenName', 'displayName', 'assignedByUid', 'updatedAt']);
+      allow delete: if isAdminEditor() && isValidId(userId);
+    }
+
+    // Pending access requests submitted by verified institutional users
+    match /accessRequests/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isInstitutional() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isInstitutional()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidAccessRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidAccessRequest(incoming()) && (
+        (isAdminEditor()
+          && incoming().uid == existing().uid
+          && incoming().email.lower() == existing().email.lower()
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'requestedGardenId', 'requestedGardenName', 'updatedAt']))
+        ||
+        (isInstitutional()
+          && request.auth.uid == userId
+          && existing().status == 'pending'
+          && incoming().uid == existing().uid
+          && incoming().email.lower() == existing().email.lower()
+          && incoming().status == 'pending'
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['requestedGardenId', 'requestedGardenName', 'displayName', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && (isAdminEditor() || (isInstitutional() && request.auth.uid == userId));
+    }
+
+    // Suspension records — Editor Encargadas manage all; Viewer Encargadas read all; Directors read/upload attachments ONLY for their assigned garden
+    match /suspensionRecords/{recordId} {
+      allow get: if isValidId(recordId) && (
+        isAdmin() ||
+        (hasDirectorProfile() && existing().gardenId == directorGardenId())
+      );
+      allow list: if isAdmin() || (
+        hasDirectorProfile() && resource.data.gardenId == directorGardenId()
+      );
+      allow create: if isAdminEditor()
+        && isValidId(recordId)
+        && isValidSuspensionRecord(incoming())
+        && incoming().id == recordId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId) && isValidSuspensionRecord(incoming()) && (
+        (isAdminEditor()
+          && incoming().id == existing().id
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'gardenId', 'garden', 'rbd', 'date', 'duration', 'type', 'reason', 'evidence', 'planning', 'updatedAt'
+          ]))
+        ||
+        (hasDirectorProfile()
+          && existing().gardenId == directorGardenId()
+          && incoming().id == existing().id
+          && incoming().gardenId == existing().gardenId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['evidence', 'planning', 'updatedAt']))
+      );
+      allow delete: if isAdminEditor() && isValidId(recordId);
+    }
+  }
+}

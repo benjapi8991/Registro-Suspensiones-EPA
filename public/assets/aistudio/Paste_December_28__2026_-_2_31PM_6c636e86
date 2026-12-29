@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seguimiento de Suspensiones 2027 — EPA SLEP Aconcagua</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- SheetJS para exportar a Excel (.xlsx) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- jsPDF y AutoTable para exportar a PDF -->
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .epa-stripe {
+            height: 8px;
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Contenedor de notificaciones Toast (reemplaza alert/confirm) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA 1: LOGIN / ACCESO                                               -->
+    <!-- ===================================================================== -->
+    <main id="view-login" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div class="w-full max-w-4xl bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-200/80">
+            <!-- Barra superior segmentada de 6 colores EPA -->
+            <div class="epa-stripe">
+                <div class="bg-[#facc15]"></div>
+                <div class="bg-[#2563eb]"></div>
+                <div class="bg-[#ef4444]"></div>
+                <div class="bg-[#84cc16]"></div>
+                <div class="bg-[#f472b6]"></div>
+                <div class="bg-[#06b6d4]"></div>
+            </div>
+
+            <!-- Encabezado con degradado azul a verde -->
+            <div class="bg-gradient-to-r from-[#2563eb] via-[#0ea5e9] to-[#84cc16] p-6 sm:p-8 text-white">
+                <div class="flex flex-wrap items-center gap-4">
+                    <!-- Logo SLEP Aconcagua -->
+                    <div class="bg-white rounded-2xl px-4 py-2 shadow-md flex items-center justify-center h-14 min-w-[120px]">
+                        <img src="Logo slep aconcagua letras negras.png" alt="SLEP Aconcagua"
+                             class="h-10 w-auto object-contain"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div style="display:none;" class="flex-col items-center leading-tight text-slate-900">
+                            <span class="text-[10px] font-bold tracking-widest text-slate-500">SLEP</span>
+                            <span class="text-sm font-black tracking-tight">ACONCAGUA</span>
+                        </div>
+                    </div>
+                    <!-- Logo EPA -->
+                    <div class="bg-white rounded-2xl px-4 py-2 shadow-md flex items-center justify-center h-14 min-w-[100px]">
+                        <img src="Logo EPA.png" alt="EPA Educación Parvularia"
+                             class="h-10 w-auto object-contain"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div style="display:none;" class="flex-col items-center leading-tight">
+                            <span class="text-base font-black tracking-tight">
+                                <span class="text-[#2563eb]">E</span><span class="text-[#ef4444]">P</span><span class="text-[#84cc16]">A</span>
+                            </span>
+                            <span class="text-[9px] font-bold tracking-wider text-slate-600">PARVULARIA</span>
+                        </div>
+                    </div>
+                    <div class="flex-1 min-w-[220px]">
+                        <h1 class="text-2xl sm:text-3xl font-black tracking-tight">Seguimiento de Suspensiones 2027</h1>
+                        <p class="text-sky-50 text-sm sm:text-base mt-0.5 font-medium">Jardines Infantiles y Salas Cuna VTF — EPA Educación Parvularia</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dos paneles de acceso -->
+            <div class="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Acceso Encargadas -->
+                <div class="rounded-2xl border border-blue-200 p-5 sm:p-6 bg-slate-50/40 flex flex-col justify-between gap-4 hover:border-blue-400 transition">
+                    <div>
+                        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-lg shadow-sm mb-3">E</div>
+                        <h2 class="text-lg font-extrabold text-slate-900">Acceso Encargadas</h2>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Acceso completo a los 27 jardines infantiles, registro de suspensiones, CAUE mensual, reportes Excel/PDF, oficios Word y evidencias.
+                        </p>
+                        <div class="mt-4">
+                            <label for="admin-pin-input" class="block text-xs font-bold text-slate-700 mb-1.5">PIN de acceso (4 dígitos)</label>
+                            <input type="password" id="admin-pin-input" maxlength="8" placeholder="••••"
+                                onkeydown="if(event.key==='Enter') window.loginAdmin()"
+                                class="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-center text-lg tracking-[0.35em] font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    <button type="button" onclick="window.loginAdmin()"
+                        class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition cursor-pointer">
+                        Ingresar como Encargada
+                    </button>
+                </div>
+
+                <!-- Acceso Directora -->
+                <div class="rounded-2xl border border-indigo-200 p-5 sm:p-6 bg-indigo-50/30 flex flex-col justify-between gap-4 hover:border-indigo-400 transition">
+                    <div>
+                        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-lg shadow-sm mb-3">D</div>
+                        <h2 class="text-lg font-extrabold text-slate-900">Acceso Directora de Jardín</h2>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Visualiza únicamente las suspensiones de tu jardín, tus días disponibles, sube evidencias y tus planificaciones autorizadas en Gemini Notebook.
+                        </p>
+                        <div class="mt-4 space-y-3">
+                            <div>
+                                <label for="director-garden-select" class="block text-xs font-bold text-slate-700 mb-1.5">Selecciona tu Jardín Infantil</label>
+                                <select id="director-garden-select"
+                                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </select>
+                            </div>
+                            <div>
+                                <label for="director-pin-input" class="block text-xs font-bold text-slate-700 mb-1.5">Clave de acceso del jardín (4 dígitos)</label>
+                                <input type="password" id="director-pin-input" maxlength="8" placeholder="••••"
+                                    onkeydown="if(event.key==='Enter') window.loginDirector()"
+                                    class="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-center text-lg tracking-[0.35em] font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <p class="text-[11px] text-slate-500 mt-1.5">Clave inicial: <span class="font-bold text-indigo-700">2026</span>. Después de ingresar podrás cambiarla.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="window.loginDirector()"
+                        class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition cursor-pointer">
+                        Ingresar como Directora
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA 2: PANEL DE ENCARGADAS                                          -->
+    <!-- ===================================================================== -->
+    <div id="view-admin" class="hidden flex-1 flex flex-col">
+        <div class="epa-stripe sticky top-0 z-40">
+            <div class="bg-[#facc15]"></div>
+            <div class="bg-[#2563eb]"></div>
+            <div class="bg-[#ef4444]"></div>
+            <div class="bg-[#84cc16]"></div>
+            <div class="bg-[#f472b6]"></div>
+            <div class="bg-[#06b6d4]"></div>
+        </div>
+        <header class="bg-white border-b border-slate-200 sticky top-[8px] z-30 shadow-xs">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <img src="Logo slep aconcagua letras negras.png" alt="SLEP" class="h-8 w-auto object-contain"
+                             onerror="this.style.display='none';">
+                        <img src="Logo EPA.png" alt="EPA" class="h-8 w-auto object-contain"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';">
+                        <span style="display:none;" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-black text-xs tracking-wide">EPA</span>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Panel de Encargadas — Suspensiones 2027</h1>
+                        <p class="text-xs text-slate-500">Gestión integral de los 27 jardines infantiles y oficios Word</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="window.saveAllChanges()"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition cursor-pointer">
+                        Guardar Cambios
+                    </button>
+                    <button type="button" onclick="window.exportToExcel()"
+                        class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-sm transition cursor-pointer">
+                        Exportar Excel
+                    </button>
+                    <button type="button" onclick="window.exportToPDF()"
+                        class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-sm transition cursor-pointer">
+                        Exportar PDF
+                    </button>
+                    <button type="button" onclick="window.logout()"
+                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition cursor-pointer">
+                        Cerrar Sesión
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+            <!-- Filtros -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center gap-3">
+                <input type="text" id="admin-search" oninput="window.renderAdminViews()"
+                    placeholder="Buscar por jardín o motivo..."
+                    class="flex-1 min-w-[200px] rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <select id="admin-filter-garden" onchange="window.renderAdminViews()"
+                    class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">Todos los jardines</option>
+                </select>
+                <select id="admin-filter-type" onchange="window.renderAdminViews()"
+                    class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">Todos los tipos</option>
+                    <option value="emergencia">Emergencia</option>
+                    <option value="tecnico">Cap. / Trabajo Técnico Pedagógico</option>
+                    <option value="caue">CAUE</option>
+                </select>
+                <button type="button" id="admin-back-gardens-btn" onclick="window.selectAdminGarden('')"
+                    class="hidden px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-sm font-semibold transition cursor-pointer">
+                    ← Ver todos los jardines
+                </button>
+            </div>
+
+            <!-- Resumen del jardín seleccionado -->
+            <section id="admin-selected-garden-summary" class="hidden space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="admin-selected-garden-title" class="text-lg font-extrabold text-slate-900"></h2>
+                    <button type="button" onclick="window.openRecordModal(false)"
+                        class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+                        + Registrar suspensión a este jardín
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs">
+                        <p class="text-xs font-bold text-slate-500 uppercase">Días Cap./TTP Disponibles (de 7)</p>
+                        <p id="admin-g-cap-left" class="text-3xl font-black text-amber-600 mt-1">7</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-xs">
+                        <p class="text-xs font-bold text-slate-500 uppercase">Días Emergencia Disponibles (de 7)</p>
+                        <p id="admin-g-emg-left" class="text-3xl font-black text-rose-600 mt-1">7</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-indigo-200 p-4 shadow-xs">
+                        <p class="text-xs font-bold text-slate-500 uppercase">Registros CAUE</p>
+                        <p id="admin-g-caue-count" class="text-3xl font-black text-indigo-600 mt-1">0</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Cuadrícula con los 27 jardines -->
+            <section id="admin-gardens-section" class="space-y-3">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <h2 class="text-sm font-extrabold text-slate-800 uppercase tracking-wide">
+                        Jardines Infantiles (Haz clic en uno para ingresar y gestionar)
+                    </h2>
+                    <span id="admin-gardens-count" class="text-xs font-semibold text-slate-500">27 establecimientos</span>
+                </div>
+                <div id="admin-gardens-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+            </section>
+
+            <!-- Tabla de registros -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <h2 class="font-extrabold text-slate-900">Registro de Suspensiones</h2>
+                        <span id="admin-records-count" class="text-xs font-semibold text-slate-500">0 registros</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                            ✓ Guardado automático en navegador
+                        </span>
+                        <button type="button" onclick="window.backupData()"
+                            class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                            title="Descargar copia de seguridad de todos los datos">
+                            Respaldar
+                        </button>
+                        <label class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition cursor-pointer"
+                            title="Cargar una copia de seguridad previa">
+                            Restaurar
+                            <input type="file" accept=".json" onchange="window.restoreData(event)" class="hidden">
+                        </label>
+                        <button type="button" onclick="window.exportToExcel()"
+                            class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer">
+                            Excel
+                        </button>
+                        <button type="button" onclick="window.exportToPDF()"
+                            class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer">
+                            PDF
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[920px]">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                                <th class="px-4 py-3">Jardín Infantil</th>
+                                <th class="px-4 py-3">Fecha</th>
+                                <th class="px-4 py-3">Tipo de jornada</th>
+                                <th class="px-4 py-3">Motivo</th>
+                                <th class="px-4 py-3">Evidencia</th>
+                                <th class="px-4 py-3">Planificación</th>
+                                <th class="px-4 py-3 text-right">Acciones / Oficio</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-records-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA 3: PORTAL DE DIRECTORA                                          -->
+    <!-- ===================================================================== -->
+    <div id="view-director" class="hidden flex-1 flex flex-col">
+        <div class="epa-stripe sticky top-0 z-40">
+            <div class="bg-[#facc15]"></div>
+            <div class="bg-[#2563eb]"></div>
+            <div class="bg-[#ef4444]"></div>
+            <div class="bg-[#84cc16]"></div>
+            <div class="bg-[#f472b6]"></div>
+            <div class="bg-[#06b6d4]"></div>
+        </div>
+        <header class="bg-white border-b border-slate-200 sticky top-[8px] z-30 shadow-xs">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <img src="Logo slep aconcagua letras negras.png" alt="SLEP" class="h-8 w-auto object-contain"
+                             onerror="this.style.display='none';">
+                        <img src="Logo EPA.png" alt="EPA" class="h-8 w-auto object-contain"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';">
+                        <span style="display:none;" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-black text-xs tracking-wide">EPA</span>
+                    </div>
+                    <div>
+                        <h1 id="director-header-garden" class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Jardín Infantil</h1>
+                        <p class="text-xs text-slate-500">Portal de Directora de Jardín</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="window.openPinModal()"
+                        class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-sm font-bold transition cursor-pointer">
+                        Cambiar Clave
+                    </button>
+                    <button type="button" onclick="window.logout()"
+                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition cursor-pointer">
+                        Cerrar Sesión
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+            <!-- Tarjetas de días disponibles -->
+            <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-white rounded-2xl border-2 border-amber-200/80 p-5 shadow-xs">
+                    <p class="text-xs font-bold text-slate-600">Días Cap./TTP Disponibles (de 7)</p>
+                    <p id="dir-cap-left" class="text-4xl font-black text-amber-500 mt-1">7</p>
+                    <p class="text-[11px] text-slate-500 mt-1">Saldo anual disponible</p>
+                </div>
+                <div class="bg-white rounded-2xl border-2 border-rose-200/80 p-5 shadow-xs">
+                    <p class="text-xs font-bold text-slate-600">Días Emergencia Disponibles (de 7)</p>
+                    <p id="dir-emg-left" class="text-4xl font-black text-rose-500 mt-1">7</p>
+                    <p class="text-[11px] text-slate-500 mt-1">Saldo anual disponible</p>
+                </div>
+                <div class="bg-white rounded-2xl border-2 border-indigo-200/80 p-5 shadow-xs">
+                    <p class="text-xs font-bold text-slate-600">Registros CAUE</p>
+                    <p id="dir-caue-count" class="text-4xl font-black text-indigo-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-500 mt-1">Tope: 1 día completo o 2 medios días/mes</p>
+                </div>
+            </section>
+
+            <!-- Tabla de suspensiones de tu jardín -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-extrabold text-slate-900">Suspensiones de tu Jardín</h2>
+                    <div class="flex flex-wrap gap-1.5" id="director-filter-pills">
+                        <button type="button" onclick="window.setDirectorFilter('')" data-filter="" class="dir-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white cursor-pointer">Todos</button>
+                        <button type="button" onclick="window.setDirectorFilter('tecnico')" data-filter="tecnico" class="dir-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Cap./TTP</button>
+                        <button type="button" onclick="window.setDirectorFilter('emergencia')" data-filter="emergencia" class="dir-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Emergencia</button>
+                        <button type="button" onclick="window.setDirectorFilter('caue')" data-filter="caue" class="dir-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">CAUE</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[780px]">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                                <th class="px-4 py-3">Jardín Infantil</th>
+                                <th class="px-4 py-3">Fecha</th>
+                                <th class="px-4 py-3">Tipo de jornada</th>
+                                <th class="px-4 py-3">Motivo</th>
+                                <th class="px-4 py-3">Evidencia</th>
+                                <th class="px-4 py-3">Planificación</th>
+                            </tr>
+                        </thead>
+                        <tbody id="director-records-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: REGISTRAR / EDITAR SUSPENSIÓN (SOLO ENCARGADAS)                -->
+    <!-- ===================================================================== -->
+    <div id="record-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+            <div class="px-6 py-4 bg-gradient-to-r from-blue-600 to-emerald-600 text-white flex items-center justify-between">
+                <h3 id="record-modal-title" class="font-extrabold text-base">Registrar Suspensión</h3>
+                <button type="button" onclick="window.closeModal('record-modal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold cursor-pointer">✕</button>
+            </div>
+            <form onsubmit="window.saveRecord(event)" class="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+                <input type="hidden" id="record-id">
+
+                <!-- PASO 1: JARDÍN INFANTIL Y RBD -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shadow-xs">1</span>
+                        <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Jardín Infantil</h4>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label for="record-garden" class="block text-xs font-bold text-slate-700 mb-1">Establecimiento</label>
+                            <select id="record-garden" required onchange="window.prefillRbd()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                        </div>
+                        <div>
+                            <label for="record-rbd" class="block text-xs font-bold text-slate-700 mb-1">RBD (para Oficio)</label>
+                            <input type="text" id="record-rbd" placeholder="Ej: 33669"
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 2: TIPO DE SUSPENSIÓN Y JORNADA -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shadow-xs">2</span>
+                        <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Tipo de suspensión y jornada</h4>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="record-type" class="block text-xs font-bold text-slate-700 mb-1">Tipo de suspensión</label>
+                            <select id="record-type" required onchange="window.updateCaueInfo()"
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="tecnico">Trabajo Técnico Pedagógico / Capacitación</option>
+                                <option value="emergencia">Emergencia</option>
+                                <option value="caue">CAUE</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="record-duration" class="block text-xs font-bold text-slate-700 mb-1">Jornada</label>
+                            <select id="record-duration" required onchange="window.updateCaueInfo()"
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="completo">Día completo (1 día)</option>
+                                <option value="medio">Medio día (0.5 días)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="caue-info-box" class="hidden rounded-xl bg-indigo-50 border border-indigo-200 px-3.5 py-2.5 text-xs text-indigo-800 font-medium flex items-start gap-2">
+                        <span class="text-indigo-600 font-black text-sm leading-none mt-0.5">i</span>
+                        <span>Recuerda: En <strong>CAUE</strong> el límite es de <strong>1 día completo</strong> o <strong>2 medios días al mes</strong> por jardín. (Las suspensiones CAUE no generan Oficio Word).</span>
+                    </div>
+                </div>
+
+                <!-- PASO 3: FECHAS -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shadow-xs">3</span>
+                        <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Fechas de la suspensión</h4>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2" id="record-date-1-wrapper">
+                            <label for="record-date" class="block text-xs font-bold text-slate-700 mb-1">Fecha principal (Fecha 1)</label>
+                            <input type="date" id="record-date" required onchange="window.updateCaueInfo()"
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div id="caue-second-date-wrapper" class="hidden sm:col-span-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 space-y-1.5">
+                            <label for="record-date-2" class="block text-xs font-bold text-indigo-900">Fecha 2 — segundo medio día del mes (opcional)</label>
+                            <input type="date" id="record-date-2"
+                                class="w-full rounded-xl border border-indigo-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <p class="text-[11px] text-indigo-700">Si completas esta segunda fecha, se guardarán 2 registros independientes de CAUE de medio día.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 4: OBSERVACIÓN O MOTIVO -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shadow-xs">4</span>
+                        <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Observación o motivo</h4>
+                    </div>
+                    <div>
+                        <label for="record-reason" class="block text-xs font-bold text-slate-700 mb-1">Detalle de la suspensión</label>
+                        <textarea id="record-reason" rows="3" required placeholder="Ej: Suspensión por emergencia corte de suministro de agua potable en el sector."
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                        <p class="text-[11px] text-slate-500 mt-1">Describe brevemente la razón; este texto se incluirá en el reporte y en el Oficio Word (excepto CAUE).</p>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="window.closeModal('record-modal')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm cursor-pointer">Guardar Registro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: SUBIR PLANIFICACIÓN O EVIDENCIA                                -->
+    <!-- ===================================================================== -->
+    <div id="upload-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+            <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between">
+                <h3 id="upload-modal-title" class="font-extrabold text-base">Subir Archivo</h3>
+                <button type="button" onclick="window.closeModal('upload-modal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold cursor-pointer">✕</button>
+            </div>
+            <form onsubmit="window.saveUpload(event)" class="p-6 space-y-4">
+                <input type="hidden" id="upload-record-id">
+                <input type="hidden" id="upload-kind">
+                <div id="upload-planning-extra" class="hidden space-y-3">
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50 border border-sky-200 cursor-pointer">
+                        <input type="checkbox" id="upload-notebook-check" class="mt-0.5 rounded text-sky-600 focus:ring-sky-500">
+                        <span class="text-xs text-sky-900 font-medium leading-snug">
+                            Confirmo que ya subí esta planificación a <strong>Gemini Notebook (NotebookLM)</strong> y que se encuentra <strong>visada</strong>.
+                        </span>
+                    </label>
+                </div>
+                <div>
+                    <label for="upload-file-input" class="block text-xs font-bold text-slate-700 mb-1">Seleccionar archivo (PDF, imagen, Word)</label>
+                    <input type="file" id="upload-file-input" required
+                        class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="window.closeModal('upload-modal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: CAMBIAR CLAVE (DIRECTORA)                                      -->
+    <!-- ===================================================================== -->
+    <div id="pin-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200">
+            <div class="px-6 py-4 bg-indigo-600 text-white flex items-center justify-between">
+                <h3 class="font-extrabold text-base">Cambiar Clave de Acceso</h3>
+                <button type="button" onclick="window.closeModal('pin-modal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold cursor-pointer">✕</button>
+            </div>
+            <form onsubmit="window.saveNewDirectorPin(event)" class="p-6 space-y-4">
+                <div>
+                    <label for="new-pin-input" class="block text-xs font-bold text-slate-700 mb-1">Nueva clave (mínimo 4 dígitos)</label>
+                    <input type="password" id="new-pin-input" required minlength="4" maxlength="8" placeholder="••••"
+                        class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-center text-lg tracking-[0.3em] font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label for="confirm-pin-input" class="block text-xs font-bold text-slate-700 mb-1">Confirmar nueva clave</label>
+                    <input type="password" id="confirm-pin-input" required minlength="4" maxlength="8" placeholder="••••"
+                        class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-center text-lg tracking-[0.3em] font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="window.closeModal('pin-modal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm cursor-pointer">Guardar Clave</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const ADMIN_DEFAULT_PIN = '2027';
+            const DIRECTOR_DEFAULT_PIN = '2026';
+            const STORAGE_RECORDS_KEY = 'epa_slep_aconcagua_records_2027_v2';
+            const STORAGE_PINS_KEY = 'epa_slep_aconcagua_pins_2027_v2';
+            const STORAGE_RBDS_KEY = 'epa_slep_aconcagua_rbds_2027_v2';
+
+            const LIMITS = { tecnico: 7, emergencia: 7, caueMonthlyDays: 1 };
+
+            // Lista oficial EXACTA de los 27 jardines infantiles y salas cuna VTF (con tildes)
+            const GARDENS = [
+                'Jardín Cuncunitas',
+                'Jardín Sol Naciente',
+                'Jardín los Pingüinitos',
+                'Jardín Rincón de los Angelitos',
+                'Jardín Almendritas',
+                'Jardín Burbujitas de colores',
+                'Jardín Castillo de Colores',
+                'Jardín Conejitos Saltarines',
+                'Jardín Infantil Pakarín',
+                'Jardín Infantil Huipu-Peikiññ',
+                'Jardín Infantil Millahue',
+                'Jardín Antu Yampai',
+                'Jardín Infantil Pulgarcita',
+                'Jardín Infantil Castillo de Alegría',
+                'Jardín Infantil Campanitas de Jahuel',
+                'Jardín Infantil Tipitín',
+                'Jardín Infantil Enanitos del Bosque',
+                'Sala Cuna y Jardín Infantil Los Enanitos',
+                'Sala Cuna y Jardín Infantil Tañi Ruka',
+                'Sala Cuna y Jardín Infantil Villa el Sol',
+                'Sala Cuna Los Angelitos de San José',
+                'Jardín Infantil Casita El Sol',
+                'Jardín Infantil Mazorquita',
+                'Jardín Infantil Semillitas de amor',
+                'Jardín Infantil Los Capullitos',
+                'Jardín Infantil Luciérnagas',
+                'Jardín Mirasol'
+            ];
+
+            // RBD conocidos por defecto (el resto se guarda automáticamente al crear/editar)
+            const DEFAULT_RBDS = {
+                'Jardín Infantil Millahue': '33669'
+            };
+
+            let state = {
+                role: null,
+                activeGarden: '',
+                directorFilter: '',
+                records: [],
+                pins: {},
+                rbds: { ...DEFAULT_RBDS }
+            };
+
+            // Persistencia en localStorage
+            function loadData() {
+                try {
+                    const r = localStorage.getItem(STORAGE_RECORDS_KEY);
+                    if (r) {
+                        state.records = JSON.parse(r);
+                    } else {
+                        state.records = [];
+                    }
+                } catch (e) {
+                    state.records = [];
+                }
+
+                try {
+                    const p = localStorage.getItem(STORAGE_PINS_KEY);
+                    if (p) state.pins = JSON.parse(p);
+                } catch (e) {
+                    state.pins = {};
+                }
+
+                try {
+                    const b = localStorage.getItem(STORAGE_RBDS_KEY);
+                    if (b) state.rbds = { ...DEFAULT_RBDS, ...JSON.parse(b) };
+                } catch (e) {
+                    state.rbds = { ...DEFAULT_RBDS };
+                }
+            }
+
+            function saveRecords() {
+                try {
+                    localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(state.records));
+                } catch (e) {
+                    showToast('Error al guardar los registros en el navegador', 'error');
+                }
+            }
+
+            function savePins() {
+                try {
+                    localStorage.setItem(STORAGE_PINS_KEY, JSON.stringify(state.pins));
+                } catch (e) {
+                    showToast('Error al guardar las claves en el navegador', 'error');
+                }
+            }
+
+            function saveRbds() {
+                try {
+                    localStorage.setItem(STORAGE_RBDS_KEY, JSON.stringify(state.rbds));
+                } catch (e) {
+                    showToast('Error al guardar los RBD en el navegador', 'error');
+                }
+            }
+
+            window.saveAllChanges = function() {
+                saveRecords();
+                savePins();
+                saveRbds();
+                showToast('✓ Todos los cambios han sido guardados en este navegador', 'success');
+            };
+
+            window.backupData = function() {
+                try {
+                    const payload = {
+                        records: state.records,
+                        pins: state.pins,
+                        rbds: state.rbds,
+                        exportedAt: new Date().toISOString()
+                    };
+                    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    const today = new Date().toISOString().split('T')[0];
+                    a.href = url;
+                    a.download = `Respaldo_Suspensiones_EPA_SLEP_${today}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => {
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    }, 200);
+                    showToast('Copia de seguridad descargada correctamente', 'success');
+                } catch (e) {
+                    showToast('No se pudo generar el respaldo', 'error');
+                }
+            };
+
+            window.restoreData = function(event) {
+                const file = event.target.files && event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    try {
+                        const data = JSON.parse(evt.target.result);
+                        if (!data || !Array.isArray(data.records)) {
+                            showToast('El archivo de respaldo no es válido', 'error');
+                            return;
+                        }
+                        state.records = data.records;
+                        if (data.pins && typeof data.pins === 'object') state.pins = data.pins;
+                        if (data.rbds && typeof data.rbds === 'object') state.rbds = { ...DEFAULT_RBDS, ...data.rbds };
+                        saveRecords();
+                        savePins();
+                        saveRbds();
+                        window.renderAdminViews();
+                        showToast('Datos restaurados y guardados correctamente', 'success');
+                    } catch (err) {
+                        showToast('Error al leer el archivo de respaldo', 'error');
+                    } finally {
+                        event.target.value = '';
+                    }
+                };
+                reader.onerror = function() {
+                    showToast('No se pudo leer el archivo seleccionado', 'error');
+                    event.target.value = '';
+                };
+                reader.readAsText(file);
+            };
+
+            function showToast(msg, type = 'info') {
+                const container = document.getElementById('toast-container');
+                if (!container) return;
+                const colors = {
+                    success: 'bg-emerald-600 text-white',
+                    error: 'bg-rose-600 text-white',
+                    info: 'bg-slate-800 text-white',
+                    warning: 'bg-amber-500 text-white'
+                };
+                const el = document.createElement('div');
+                el.className = `pointer-events-auto rounded-xl px-4 py-3 text-sm font-semibold shadow-lg transition-all duration-300 ${colors[type] || colors.info}`;
+                el.textContent = msg;
+                container.appendChild(el);
+                setTimeout(() => {
+                    el.style.opacity = '0';
+                    setTimeout(() => el.remove(), 300);
+                }, 3200);
+            }
+
+            function populateSelects() {
+                const selects = ['director-garden-select', 'admin-filter-garden', 'record-garden'];
+                selects.forEach(id => {
+                    const sel = document.getElementById(id);
+                    if (!sel) return;
+                    const firstOpt = id === 'admin-filter-garden'
+                        ? '<option value="">Todos los jardines</option>'
+                        : '<option value="">-- Selecciona tu jardín --</option>';
+                    sel.innerHTML = firstOpt + GARDENS.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+                });
+            }
+
+            function escapeHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function formatDateCL(isoDate) {
+                if (!isoDate) return '';
+                const parts = isoDate.split('-');
+                if (parts.length !== 3) return isoDate;
+                return `${parts[2]}/${parts[1]}/${parts[0]}`;
+            }
+
+            function getDayValue(duration) {
+                return duration === 'medio' ? 0.5 : 1;
+            }
+
+            function getGardenStats(gardenName) {
+                const list = state.records.filter(r => r.garden === gardenName);
+                let tecUsed = 0, emgUsed = 0, caueCount = 0;
+                list.forEach(r => {
+                    const val = getDayValue(r.duration);
+                    if (r.type === 'tecnico') tecUsed += val;
+                    else if (r.type === 'emergencia') emgUsed += val;
+                    else if (r.type === 'caue') caueCount += 1;
+                });
+                return {
+                    capLeft: Math.max(0, LIMITS.tecnico - tecUsed),
+                    emgLeft: Math.max(0, LIMITS.emergencia - emgUsed),
+                    caueCount,
+                    total: list.length
+                };
+            }
+
+            function getTypeBadge(type) {
+                if (type === 'emergencia') return '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Emergencia</span>';
+                if (type === 'tecnico') return '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Cap. / TTP</span>';
+                return '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">CAUE</span>';
+            }
+
+            function getTypeLabel(type) {
+                if (type === 'emergencia') return 'Emergencia';
+                if (type === 'tecnico') return 'Cap. / Trabajo Técnico Pedagógico';
+                return 'CAUE';
+            }
+
+            // Vistas y Autenticación
+            function switchView(viewId) {
+                ['view-login', 'view-admin', 'view-director'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.toggle('hidden', id !== viewId);
+                });
+            }
+
+            window.loginAdmin = function() {
+                const pin = document.getElementById('admin-pin-input').value.trim();
+                if (pin !== ADMIN_DEFAULT_PIN) {
+                    showToast('PIN de encargadas incorrecto', 'error');
+                    return;
+                }
+                state.role = 'admin';
+                document.getElementById('admin-pin-input').value = '';
+                switchView('view-admin');
+                window.renderAdminViews();
+                showToast('Bienvenida al Panel de Encargadas', 'success');
+            };
+
+            window.loginDirector = function() {
+                const garden = document.getElementById('director-garden-select').value;
+                const pin = document.getElementById('director-pin-input').value.trim();
+                if (!garden) {
+                    showToast('Selecciona tu Jardín Infantil', 'warning');
+                    return;
+                }
+                const expectedPin = state.pins[garden] || DIRECTOR_DEFAULT_PIN;
+                if (pin !== expectedPin) {
+                    showToast('Clave incorrecta para este jardín', 'error');
+                    return;
+                }
+                state.role = 'director';
+                state.activeGarden = garden;
+                state.directorFilter = '';
+                document.getElementById('director-pin-input').value = '';
+                document.getElementById('director-header-garden').textContent = garden;
+                switchView('view-director');
+                window.renderDirectorView();
+                showToast(`Bienvenida — ${garden}`, 'success');
+            };
+
+            window.logout = function() {
+                state.role = null;
+                state.activeGarden = '';
+                switchView('view-login');
+            };
+
+            // Panel de Encargadas
+            window.selectAdminGarden = function(gardenName) {
+                document.getElementById('admin-filter-garden').value = gardenName;
+                window.renderAdminViews();
+            };
+
+            window.renderAdminViews = function() {
+                const search = (document.getElementById('admin-search').value || '').toLowerCase().trim();
+                const filterGarden = document.getElementById('admin-filter-garden').value;
+                const filterType = document.getElementById('admin-filter-type').value;
+
+                const backBtn = document.getElementById('admin-back-gardens-btn');
+                const summarySec = document.getElementById('admin-selected-garden-summary');
+                const gridSec = document.getElementById('admin-gardens-section');
+
+                if (filterGarden) {
+                    backBtn.classList.remove('hidden');
+                    summarySec.classList.remove('hidden');
+                    gridSec.classList.add('hidden');
+                    const stats = getGardenStats(filterGarden);
+                    document.getElementById('admin-selected-garden-title').textContent = filterGarden;
+                    document.getElementById('admin-g-cap-left').textContent = stats.capLeft;
+                    document.getElementById('admin-g-emg-left').textContent = stats.emgLeft;
+                    document.getElementById('admin-g-caue-count').textContent = stats.caueCount;
+                } else {
+                    backBtn.classList.add('hidden');
+                    summarySec.classList.add('hidden');
+                    gridSec.classList.remove('hidden');
+
+                    const grid = document.getElementById('admin-gardens-grid');
+                    const matchingGardens = GARDENS.filter(g => !search || g.toLowerCase().includes(search));
+                    document.getElementById('admin-gardens-count').textContent = `${matchingGardens.length} establecimientos`;
+                    grid.innerHTML = matchingGardens.map(g => {
+                        const s = getGardenStats(g);
+                        return `
+                        <button type="button" onclick="window.selectAdminGarden('${escapeHtml(g).replace(/'/g, "\\'")}')"
+                            class="text-left bg-white rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-md p-4 transition cursor-pointer flex flex-col gap-2">
+                            <p class="font-bold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2">${escapeHtml(g)}</p>
+                            <div class="flex flex-wrap gap-1.5 mt-auto pt-1">
+                                <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">Cap: ${s.capLeft}/7</span>
+                                <span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[10px] font-bold">Emg: ${s.emgLeft}/7</span>
+                                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold">CAUE: ${s.caueCount}</span>
+                            </div>
+                        </button>`;
+                    }).join('');
+                }
+
+                // Render tabla de registros
+                let filtered = state.records.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+                if (filterGarden) filtered = filtered.filter(r => r.garden === filterGarden);
+                if (filterType) filtered = filtered.filter(r => r.type === filterType);
+                if (search) {
+                    filtered = filtered.filter(r =>
+                        r.garden.toLowerCase().includes(search) ||
+                        (r.reason || '').toLowerCase().includes(search)
+                    );
+                }
+
+                document.getElementById('admin-records-count').textContent = `${filtered.length} registro${filtered.length === 1 ? '' : 's'}`;
+                const tbody = document.getElementById('admin-records-tbody');
+                if (filtered.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400 text-sm">No hay registros de suspensiones que coincidan con los filtros.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = filtered.map(r => {
+                    const durText = r.duration === 'medio' ? 'Medio día' : 'Día completo';
+                    const isCaue = r.type === 'caue';
+                    const isEmergencia = r.type === 'emergencia';
+                    const oficioBtn = !isCaue
+                        ? `<button type="button" onclick="window.downloadOficio('${r.id}')" title="Descargar Oficio en Word"
+                            class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer">
+                            Oficio Word
+                           </button>`
+                        : `<span class="text-[11px] text-slate-400 italic px-1">Sin oficio</span>`;
+
+                    const evCell = r.evidence
+                        ? `<div class="flex items-center gap-1.5">
+                            <span class="text-xs font-semibold text-emerald-700 truncate max-w-[140px]" title="${escapeHtml(r.evidence.name)}">✓ ${escapeHtml(r.evidence.name)}</span>
+                            <button type="button" onclick="window.downloadUploadedFile('${r.id}', 'evidence')" title="Descargar evidencia"
+                                class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition cursor-pointer">
+                                Descargar
+                            </button>
+                           </div>`
+                        : `<button type="button" onclick="window.openUploadModal('${r.id}', 'evidence')" class="text-xs font-bold text-blue-600 hover:underline cursor-pointer">Subir</button>`;
+
+                    const plCell = (isEmergencia || isCaue)
+                        ? `<span class="text-[11px] text-slate-400 italic">No requiere</span>`
+                        : (r.planning
+                            ? `<div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-emerald-700 truncate max-w-[140px]" title="${escapeHtml(r.planning.name)}">✓ ${escapeHtml(r.planning.name)}</span>
+                                <button type="button" onclick="window.downloadUploadedFile('${r.id}', 'planning')" title="Descargar planificación"
+                                    class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition cursor-pointer">
+                                    Descargar
+                                </button>
+                               </div>`
+                            : `<button type="button" onclick="window.openUploadModal('${r.id}', 'planning')" class="text-xs font-bold text-indigo-600 hover:underline cursor-pointer">Subir</button>`);
+
+                    return `
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="px-4 py-3 font-bold text-slate-900 text-xs sm:text-sm">
+                            ${escapeHtml(r.garden)}
+                            ${r.rbd ? `<div class="text-[10px] font-medium text-slate-400">RBD: ${escapeHtml(r.rbd)}</div>` : ''}
+                        </td>
+                        <td class="px-4 py-3 text-slate-700 whitespace-nowrap font-medium">${formatDateCL(r.date)}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            ${getTypeBadge(r.type)}
+                            <div class="text-[11px] text-slate-500 mt-0.5">${durText}</div>
+                        </td>
+                        <td class="px-4 py-3 text-slate-700 text-xs sm:text-sm max-w-xs">${escapeHtml(r.reason)}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">${evCell}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">${plCell}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                ${oficioBtn}
+                                <button type="button" onclick="window.editRecord('${r.id}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Editar</button>
+                                <button type="button" onclick="window.deleteRecord('${r.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer">Eliminar</button>
+                            </div>
+                        </td>
+                    </tr>`;
+                }).join('');
+            };
+
+            // Portal de Directora
+            window.setDirectorFilter = function(filter) {
+                state.directorFilter = filter;
+                document.querySelectorAll('.dir-filter-btn').forEach(btn => {
+                    const active = btn.getAttribute('data-filter') === filter;
+                    btn.className = active
+                        ? 'dir-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white cursor-pointer'
+                        : 'dir-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer';
+                });
+                window.renderDirectorView();
+            };
+
+            window.renderDirectorView = function() {
+                const g = state.activeGarden;
+                const s = getGardenStats(g);
+                document.getElementById('dir-cap-left').textContent = s.capLeft;
+                document.getElementById('dir-emg-left').textContent = s.emgLeft;
+                document.getElementById('dir-caue-count').textContent = s.caueCount;
+
+                let list = state.records.filter(r => r.garden === g).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+                if (state.directorFilter) list = list.filter(r => r.type === state.directorFilter);
+
+                const tbody = document.getElementById('director-records-tbody');
+                if (list.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400 text-sm">No hay suspensiones registradas para tu jardín.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = list.map(r => {
+                    const durText = r.duration === 'medio' ? 'Medio día' : 'Día completo';
+                    const isCaue = r.type === 'caue';
+                    const isEmergencia = r.type === 'emergencia';
+                    const evCell = r.evidence
+                        ? `<span class="text-xs font-semibold text-emerald-700">✓ ${escapeHtml(r.evidence.name)}</span>`
+                        : `<button type="button" onclick="window.openUploadModal('${r.id}', 'evidence')" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold cursor-pointer">Subir Evidencia</button>`;
+
+                    const plCell = (isEmergencia || isCaue)
+                        ? `<span class="text-[11px] text-slate-400 italic">No requiere</span>`
+                        : (r.planning
+                            ? `<span class="text-xs font-semibold text-emerald-700">✓ ${escapeHtml(r.planning.name)}</span>`
+                            : `<button type="button" onclick="window.openUploadModal('${r.id}', 'planning')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer">Subir Planificación</button>`);
+
+                    return `
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="px-4 py-3 font-bold text-slate-900 text-xs sm:text-sm">${escapeHtml(r.garden)}</td>
+                        <td class="px-4 py-3 text-slate-700 whitespace-nowrap">${formatDateCL(r.date)}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">${getTypeBadge(r.type)}<div class="text-[11px] text-slate-500 mt-0.5">${durText}</div></td>
+                        <td class="px-4 py-3 text-slate-700 text-xs sm:text-sm">${escapeHtml(r.reason)}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">${evCell}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">${plCell}</td>
+                    </tr>`;
+                }).join('');
+            };
+
+            // Modales
+            window.closeModal = function(id) {
+                document.getElementById(id).classList.add('hidden');
+            };
+
+            window.prefillRbd = function() {
+                const g = document.getElementById('record-garden').value;
+                document.getElementById('record-rbd').value = state.rbds[g] || '';
+            };
+
+            window.updateCaueInfo = function() {
+                const t = document.getElementById('record-type').value;
+                const d = document.getElementById('record-duration').value;
+                const isEditing = Boolean(document.getElementById('record-id').value);
+                document.getElementById('caue-info-box').classList.toggle('hidden', t !== 'caue');
+                const showSecondDate = (t === 'caue' && d === 'medio' && !isEditing);
+                document.getElementById('caue-second-date-wrapper').classList.toggle('hidden', !showSecondDate);
+                if (!showSecondDate) {
+                    document.getElementById('record-date-2').value = '';
+                }
+            };
+
+            window.openRecordModal = function(isEdit) {
+                document.getElementById('record-modal-title').textContent = isEdit ? 'Editar Suspensión' : 'Registrar Suspensión';
+                if (!isEdit) {
+                    document.getElementById('record-id').value = '';
+                    const preGarden = document.getElementById('admin-filter-garden').value || '';
+                    document.getElementById('record-garden').value = preGarden;
+                    document.getElementById('record-rbd').value = state.rbds[preGarden] || '';
+                    document.getElementById('record-date').value = new Date().toISOString().split('T')[0];
+                    document.getElementById('record-date-2').value = '';
+                    document.getElementById('record-duration').value = 'completo';
+                    document.getElementById('record-type').value = 'emergencia';
+                    document.getElementById('record-reason').value = '';
+                }
+                window.updateCaueInfo();
+                document.getElementById('record-modal').classList.remove('hidden');
+            };
+
+            window.editRecord = function(id) {
+                const r = state.records.find(x => x.id === id);
+                if (!r) return;
+                document.getElementById('record-id').value = r.id;
+                document.getElementById('record-garden').value = r.garden;
+                document.getElementById('record-rbd').value = r.rbd || state.rbds[r.garden] || '';
+                document.getElementById('record-date').value = r.date;
+                document.getElementById('record-duration').value = r.duration;
+                document.getElementById('record-type').value = r.type;
+                document.getElementById('record-reason').value = r.reason;
+                window.openRecordModal(true);
+            };
+
+            window.saveRecord = function(e) {
+                e.preventDefault();
+                const id = document.getElementById('record-id').value;
+                const garden = document.getElementById('record-garden').value;
+                const rbd = document.getElementById('record-rbd').value.trim();
+                const date = document.getElementById('record-date').value;
+                const date2 = document.getElementById('record-date-2').value;
+                const duration = document.getElementById('record-duration').value;
+                const type = document.getElementById('record-type').value;
+                const reason = document.getElementById('record-reason').value.trim();
+
+                if (!garden || !date || !reason) {
+                    showToast('Completa los campos obligatorios', 'warning');
+                    return;
+                }
+
+                if (rbd) {
+                    state.rbds[garden] = rbd;
+                    saveRbds();
+                }
+
+                if (id) {
+                    const idx = state.records.findIndex(x => x.id === id);
+                    if (idx !== -1) {
+                        state.records[idx] = { ...state.records[idx], garden, rbd, date, duration, type, reason };
+                    }
+                    showToast('Registro actualizado y guardado', 'success');
+                } else {
+                    const now = Date.now();
+                    state.records.push({
+                        id: 'rec-' + now,
+                        garden,
+                        rbd,
+                        date,
+                        duration,
+                        type,
+                        reason,
+                        evidence: null,
+                        planning: null
+                    });
+                    if (type === 'caue' && duration === 'medio' && date2) {
+                        state.records.push({
+                            id: 'rec-' + (now + 1),
+                            garden,
+                            rbd,
+                            date: date2,
+                            duration,
+                            type,
+                            reason,
+                            evidence: null,
+                            planning: null
+                        });
+                        showToast('2 registros CAUE de medio día guardados', 'success');
+                    } else {
+                        showToast('Suspensión registrada y guardada', 'success');
+                    }
+                }
+
+                saveRecords();
+                window.closeModal('record-modal');
+                window.renderAdminViews();
+            };
+
+            window.deleteRecord = function(id) {
+                state.records = state.records.filter(x => x.id !== id);
+                saveRecords();
+                window.renderAdminViews();
+                showToast('Registro eliminado', 'info');
+            };
+
+            // Subida de archivos (Evidencia / Planificación)
+            window.openUploadModal = function(recordId, kind) {
+                document.getElementById('upload-record-id').value = recordId;
+                document.getElementById('upload-kind').value = kind;
+                document.getElementById('upload-modal-title').textContent = kind === 'planning' ? 'Subir Planificación' : 'Subir Evidencia';
+                document.getElementById('upload-planning-extra').classList.toggle('hidden', kind !== 'planning');
+                document.getElementById('upload-notebook-check').checked = false;
+                document.getElementById('upload-file-input').value = '';
+                document.getElementById('upload-modal').classList.remove('hidden');
+            };
+
+            window.saveUpload = function(e) {
+                e.preventDefault();
+                const id = document.getElementById('upload-record-id').value;
+                const kind = document.getElementById('upload-kind').value;
+                const fileInput = document.getElementById('upload-file-input');
+                if (!fileInput.files || !fileInput.files[0]) return;
+
+                if (kind === 'planning' && !document.getElementById('upload-notebook-check').checked) {
+                    showToast('Debes confirmar que subiste la planificación a Gemini Notebook para revisión', 'warning');
+                    return;
+                }
+
+                const file = fileInput.files[0];
+                const rec = state.records.find(x => x.id === id);
+                if (!rec) return;
+
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    const fileData = evt.target.result;
+                    if (kind === 'planning') {
+                        rec.planning = {
+                            name: file.name,
+                            type: file.type || 'application/octet-stream',
+                            data: fileData,
+                            notebookApproved: document.getElementById('upload-notebook-check').checked
+                        };
+                    } else {
+                        rec.evidence = {
+                            name: file.name,
+                            type: file.type || 'application/octet-stream',
+                            data: fileData
+                        };
+                    }
+
+                    saveRecords();
+                    window.closeModal('upload-modal');
+                    if (state.role === 'admin') window.renderAdminViews();
+                    else window.renderDirectorView();
+                    showToast('Archivo registrado y guardado', 'success');
+                };
+                reader.onerror = function() {
+                    showToast('No se pudo leer el archivo seleccionado', 'error');
+                };
+                reader.readAsDataURL(file);
+            };
+
+            window.downloadUploadedFile = function(recordId, kind) {
+                const rec = state.records.find(x => x.id === recordId);
+                if (!rec) return;
+                const fileObj = kind === 'planning' ? rec.planning : rec.evidence;
+                if (!fileObj) {
+                    showToast('No hay archivo disponible para descargar', 'warning');
+                    return;
+                }
+                if (!fileObj.data) {
+                    showToast('Este archivo se registró antes de habilitar descargas; vuelve a subirlo para descargarlo.', 'warning');
+                    return;
+                }
+                const a = document.createElement('a');
+                a.href = fileObj.data;
+                a.download = fileObj.name || (kind === 'planning' ? 'planificacion' : 'evidencia');
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => document.body.removeChild(a), 100);
+                showToast(`Descargando ${fileObj.name}`, 'success');
+            };
+
+            // Cambio de clave Directora
+            window.openPinModal = function() {
+                document.getElementById('new-pin-input').value = '';
+                document.getElementById('confirm-pin-input').value = '';
+                document.getElementById('pin-modal').classList.remove('hidden');
+            };
+
+            window.saveNewDirectorPin = function(e) {
+                e.preventDefault();
+                const p1 = document.getElementById('new-pin-input').value.trim();
+                const p2 = document.getElementById('confirm-pin-input').value.trim();
+                if (p1.length < 4) {
+                    showToast('La clave debe tener al menos 4 dígitos', 'warning');
+                    return;
+                }
+                if (p1 !== p2) {
+                    showToast('Las claves no coinciden', 'error');
+                    return;
+                }
+                state.pins[state.activeGarden] = p1;
+                savePins();
+                window.closeModal('pin-modal');
+                showToast('Clave actualizada con éxito', 'success');
+            };
+
+            // =========================================================================
+            // GENERACIÓN DE OFICIO WORD (.doc) EXACTO AL MODELO DE MILLAHUE (NO CAUE)
+            // =========================================================================
+            window.downloadOficio = function(recordId) {
+                const r = state.records.find(x => x.id === recordId);
+                if (!r) return;
+                if (r.type === 'caue') {
+                    showToast('Las suspensiones CAUE no generan oficio.', 'warning');
+                    return;
+                }
+
+                const rbdValue = r.rbd || state.rbds[r.garden] || '';
+                const fechaFormateada = formatDateCL(r.date);
+                const tipoTexto = r.type === 'emergencia'
+                    ? 'emergencia'
+                    : 'capacitación / trabajo técnico pedagógico';
+
+                const docHtml = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>Oficio Suspensión - ${escapeHtml(r.garden)}</title>
+<style>
+  @page { size: letter; margin: 2.2cm 2.5cm 2.2cm 2.5cm; }
+  body { font-family: Arial, Calibri, sans-serif; font-size: 11pt; color: #000000; line-height: 1.4; }
+  .header-box { width: 230px; margin-bottom: 18px; border-collapse: collapse; }
+  .header-blue { background-color: #0b63b6; color: #ffffff; width: 65px; text-align: center; vertical-align: middle; font-size: 9pt; font-weight: bold; padding: 10px 6px; }
+  .header-red { background-color: #e2434b; color: #ffffff; width: 165px; padding: 8px 10px; vertical-align: top; }
+  .right-meta { margin-left: 52%; margin-bottom: 18px; font-size: 10.5pt; }
+  .right-meta p { margin: 4px 0; }
+  .recipients { margin-top: 16px; margin-bottom: 18px; font-size: 10.5pt; }
+  .recipients table { border-collapse: collapse; width: 100%; }
+  .recipients td { vertical-align: top; padding: 3px 0; }
+  .body-text { text-align: justify; margin: 14px 0; text-indent: 1.2cm; font-size: 10.5pt; }
+  .data-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 10pt; }
+  .data-table th, .data-table td { border: 1px solid #000000; padding: 7px 8px; vertical-align: middle; }
+  .data-table th { background-color: #f2f2f2; font-weight: bold; text-align: left; }
+  .closing { margin-top: 18px; font-size: 10.5pt; }
+  .signature { margin-top: 55px; text-align: center; font-size: 10.5pt; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<table class="header-box">
+  <tr>
+    <td class="header-blue">GOBIERNO<br>DE CHILE</td>
+    <td class="header-red">
+      <div style="font-size:10.5pt; font-weight:bold; line-height:1.15;">Servicio Local<br>de Educación<br>Pública</div>
+      <div style="font-size:8.5pt; margin-top:2px;">Aconcagua</div>
+      <div style="font-size:7.5pt; margin-top:10px; font-weight:bold;">Ministerio de<br>Educación</div>
+    </td>
+  </tr>
+</table>
+
+<div class="right-meta">
+  <p><b>OFICIO ORDINARIO N°</b></p>
+  <p style="margin-top:8px;"><b>ANT.:</b> &nbsp;&nbsp;Sin antecedente.</p>
+  <p><b>MAT.:</b> &nbsp;&nbsp;Informa suspensión de actividades</p>
+  <p style="margin-top:10px;">San Felipe</p>
+</div>
+
+<div class="recipients">
+  <table>
+    <tr>
+      <td style="width:45px; font-weight:bold;">A:</td>
+      <td><b>BEATRIZ LAGOS GUTIÉRREZ</b><br>DIRECTORA (S) REGIONAL JUNJI VALPARAÍSO</td>
+    </tr>
+    <tr><td colspan="2" style="height:10px;"></td></tr>
+    <tr>
+      <td style="width:45px; font-weight:bold;">DE:</td>
+      <td><b>ALEJANDRA MEZA VEAS</b><br>DIRECTORA EJECUTIVA (S)<br>SERVICIO LOCAL DE EDUCACIÓN PÚBLICA DEL ACONCAGUA</td>
+    </tr>
+  </table>
+</div>
+
+<p class="body-text">
+  Junto con saludar muy cordialmente y por medio del presente informo suspensión de actividades, por ${escapeHtml(tipoTexto)} del Jardín Infantil perteneciente al SLEP de Aconcagua:
+</p>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>ESTABLECIMIENTO</th>
+      <th>RBD</th>
+      <th>FECHAS</th>
+      <th>MOTIVO</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>${escapeHtml(r.garden.toUpperCase())}</td>
+      <td>${escapeHtml(rbdValue)}</td>
+      <td>${escapeHtml(fechaFormateada)}</td>
+      <td>${escapeHtml(r.reason)}</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="closing">
+  <p>Esperando una buena acogida</p>
+  <p style="text-align:center; margin-top:18px;">Saluda atentamente a Ud.,</p>
+</div>
+
+<div class="signature">
+  ALEJANDRA MEZA VEAS<br>
+  DIRECTORA EJECUTIVA (S)<br>
+  SERVICIO LOCAL DE EDUCACIÓN PÚBLICA DE ACONCAGUA
+</div>
+
+</body>
+</html>`;
+
+                const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const safeGarden = r.garden.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ ]/g, '').replace(/\s+/g, '_');
+                a.href = url;
+                a.download = `Oficio_Suspension_${safeGarden}_${r.date}.doc`;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }, 200);
+
+                showToast('Oficio Word descargado correctamente', 'success');
+            };
+
+            // =========================================================================
+            // EXPORTACIÓN DE REPORTE DE TODAS LAS SUSPENSIONES A EXCEL (.xlsx) Y PDF
+            // =========================================================================
+            window.exportToExcel = function() {
+                if (typeof XLSX === 'undefined') {
+                    showToast('No se pudo cargar la librería de Excel. Verifica tu conexión a internet.', 'error');
+                    return;
+                }
+                const list = state.records.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+                if (list.length === 0) {
+                    showToast('No hay suspensiones registradas para exportar.', 'warning');
+                    return;
+                }
+
+                const rows = list.map(r => ({
+                    'Jardín Infantil': r.garden,
+                    'RBD': r.rbd || state.rbds[r.garden] || '',
+                    'Fecha': formatDateCL(r.date),
+                    'Tipo': getTypeLabel(r.type),
+                    'Jornada': r.duration === 'medio' ? 'Medio día (0.5)' : 'Día completo (1)',
+                    'Motivo': r.reason || '',
+                    'Evidencia': r.evidence ? r.evidence.name : 'Pendiente',
+                    'Planificación': (r.type === 'emergencia' || r.type === 'caue') ? 'No requiere' : (r.planning ? r.planning.name : 'Pendiente'),
+                    'Visada en Notebook': (r.type === 'emergencia' || r.type === 'caue') ? 'No aplica' : ((r.planning && r.planning.notebookApproved) ? 'Sí' : 'No')
+                }));
+
+                const ws = XLSX.utils.json_to_sheet(rows);
+                ws['!cols'] = [
+                    { wch: 36 }, { wch: 10 }, { wch: 12 }, { wch: 32 },
+                    { wch: 18 }, { wch: 44 }, { wch: 24 }, { wch: 24 }, { wch: 18 }
+                ];
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Suspensiones');
+
+                const summaryRows = GARDENS.map(g => {
+                    const s = getGardenStats(g);
+                    return {
+                        'Jardín Infantil': g,
+                        'RBD': state.rbds[g] || '',
+                        'Días Cap./TTP Disp. (de 7)': s.capLeft,
+                        'Días Emergencia Disp. (de 7)': s.emgLeft,
+                        'Registros CAUE': s.caueCount,
+                        'Total Registros': s.total
+                    };
+                });
+                const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+                wsSummary['!cols'] = [{ wch: 38 }, { wch: 10 }, { wch: 24 }, { wch: 26 }, { wch: 16 }, { wch: 16 }];
+                XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumen por Jardín');
+
+                const today = new Date().toISOString().split('T')[0];
+                XLSX.writeFile(wb, `Reporte_Suspensiones_EPA_SLEP_Aconcagua_${today}.xlsx`);
+                showToast('Reporte Excel (.xlsx) descargado correctamente', 'success');
+            };
+
+            window.exportToPDF = function() {
+                if (!window.jspdf || !window.jspdf.jsPDF) {
+                    showToast('No se pudo cargar la librería de PDF. Verifica tu conexión a internet.', 'error');
+                    return;
+                }
+                const list = state.records.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+                if (list.length === 0) {
+                    showToast('No hay suspensiones registradas para exportar.', 'warning');
+                    return;
+                }
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+                const today = new Date().toLocaleDateString('es-CL');
+
+                doc.setFillColor(37, 99, 235);
+                doc.rect(0, 0, doc.internal.pageSize.getWidth(), 54, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(15);
+                doc.setFont(undefined, 'bold');
+                doc.text('Reporte de Suspensiones 2027 — EPA SLEP Aconcagua', 36, 26);
+                doc.setFontSize(9.5);
+                doc.setFont(undefined, 'normal');
+                doc.text(`Jardines Infantiles y Salas Cuna VTF  |  Generado el: ${today}  |  Total registros: ${list.length}`, 36, 43);
+
+                const bodyData = list.map(r => [
+                    r.garden,
+                    r.rbd || state.rbds[r.garden] || '-',
+                    formatDateCL(r.date),
+                    getTypeLabel(r.type),
+                    r.duration === 'medio' ? 'Medio día' : 'Día completo',
+                    r.reason || '',
+                    r.evidence ? r.evidence.name : 'Pendiente',
+                    (r.type === 'emergencia' || r.type === 'caue') ? 'No requiere' : (r.planning ? r.planning.name : 'Pendiente')
+                ]);
+
+                doc.autoTable({
+                    startY: 70,
+                    head: [['Jardín Infantil', 'RBD', 'Fecha', 'Tipo', 'Jornada', 'Motivo', 'Evidencia', 'Planificación']],
+                    body: bodyData,
+                    styles: { fontSize: 8, cellPadding: 5, overflow: 'linebreak' },
+                    headStyles: { fillColor: [30, 64, 175], textColor: 255, fontStyle: 'bold' },
+                    alternateRowStyles: { fillColor: [241, 245, 249] },
+                    margin: { left: 28, right: 28 }
+                });
+
+                const fileDate = new Date().toISOString().split('T')[0];
+                doc.save(`Reporte_Suspensiones_EPA_SLEP_Aconcagua_${fileDate}.pdf`);
+                showToast('Reporte PDF descargado correctamente', 'success');
+            };
+
+            // Inicialización
+            loadData();
+            populateSelects();
+        })();
+    </script>
+</body>
+</html>

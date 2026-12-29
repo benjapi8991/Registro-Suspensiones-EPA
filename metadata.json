@@ -1,0 +1,6 @@
+{
+  "name": "Seguimiento de Suspensiones 2027 — EPA SLEP Aconcagua",
+  "description": "Sistema de gestión y seguimiento de suspensiones de actividades 2027 para los 27 jardines infantiles y salas cuna VTF de EPA SLEP Aconcagua.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
