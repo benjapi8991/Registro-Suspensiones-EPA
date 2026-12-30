@@ -8,7 +8,7 @@ export const ORIENTACIONES_FILENAME =
   'Orientaciones_Suspension_Jardines_VTF_SLEP_Aconcagua.pdf';
 
 export const INSTRUCTIVO_PDF_URL =
-  '/assets/aistudio/Instructivo_para_el_uso_de_la_plataforma_de_suspensiones_6c9c1f3e.pdf';
+  '/assets/aistudio/Instructivo_para_el_uso_de_la_plataforma_b8ff58bb.pdf';
 export const INSTRUCTIVO_FILENAME =
   'Instructivo_uso_plataforma_suspensiones_directoras.pdf';
 
