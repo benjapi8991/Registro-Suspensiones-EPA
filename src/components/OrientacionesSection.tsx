@@ -8,7 +8,7 @@ export const ORIENTACIONES_FILENAME =
   'Orientaciones_Suspension_Jardines_VTF_SLEP_Aconcagua.pdf';
 
 export const INSTRUCTIVO_PDF_URL =
-  '/assets/aistudio/Instructivo_para_el_uso_de_la_plataforma_1574df17.pdf';
+  '/assets/aistudio/Instructivo_para_el_uso_de_la_plataforma_83cda6aa.pdf';
 export const INSTRUCTIVO_FILENAME =
   'Instructivo_uso_plataforma_suspensiones_directoras.pdf';
 
@@ -34,7 +34,7 @@ const DOC_META: Record<
   instructivo: {
     modalTitle: 'Instructivo para el Uso de la Plataforma de Suspensiones para Directoras',
     modalSubtitle:
-      'SLEP del Aconcagua · Jardines Infantiles y Salas Cuna VTF JUNJI (5 páginas)',
+      'SLEP del Aconcagua · Jardines Infantiles y Salas Cuna VTF JUNJI (6 páginas)',
     url: INSTRUCTIVO_PDF_URL,
     filename: INSTRUCTIVO_FILENAME,
     ariaClose: 'Cerrar instructivo',
@@ -126,8 +126,9 @@ export function OrientacionesSection({ compact = false }: OrientacionesSectionPr
                   Instructivo para el Uso de la Plataforma de Suspensiones para Directoras
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Guía paso a paso SLEP Aconcagua (5 páginas) · Ingreso, revisión y subida de
-                  planificaciones, estado de autorización, evidencias y aviso por correo.
+                  Guía paso a paso SLEP Aconcagua (6 páginas) · Ingreso, revisión y subida de
+                  planificaciones, rechazo automático fuera de plazo, autorización, evidencias y
+                  aviso por correo.
                 </p>
               </div>
             </div>

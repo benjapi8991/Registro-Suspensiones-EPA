@@ -183,7 +183,7 @@ function extractGardenTokens(gardenName: string): string[] {
     .filter((tok) => tok.length >= 3 && !GARDEN_STOPWORDS.has(tok));
 }
 
-function countBusinessDaysUntil(targetDateStr: string): number | null {
+export function countBusinessDaysUntil(targetDateStr: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDateStr)) return null;
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());

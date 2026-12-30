@@ -989,7 +989,7 @@ export function AdminDashboard({
                                   <span className="text-xs text-slate-400 whitespace-nowrap">
                                     No requiere
                                   </span>
-                                ) : !r.planning ? (
+                                ) : !r.planning && !r.planningAuthorization ? (
                                   <span className="text-xs text-slate-400 whitespace-nowrap">
                                     Sin planificación
                                   </span>
@@ -1227,16 +1227,43 @@ export function AdminDashboard({
                                     )}
                                   </div>
                                 </>
-                              ) : canEdit ? (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenUpload(r, 'planning')}
-                                  className="inline-flex items-center gap-1 font-semibold text-indigo-700 cursor-pointer"
-                                >
-                                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>Subir planificación</span>
-                                </button>
-                              ) : null
+                              ) : (
+                                <>
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenUpload(r, 'planning')}
+                                      className="inline-flex items-center gap-1 font-semibold text-indigo-700 cursor-pointer"
+                                    >
+                                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>Subir planificación</span>
+                                    </button>
+                                  )}
+                                  {r.planningAuthorization?.status === 'no_autorizada' && (
+                                    <div className="w-full pt-1 flex flex-wrap items-center gap-1.5">
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                        <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <span>No autorizada</span>
+                                      </span>
+                                      {canEdit && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenAuthorization(r, 'autorizada')}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold cursor-pointer"
+                                        >
+                                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                                          <span>Autorizar</span>
+                                        </button>
+                                      )}
+                                      {r.planningAuthorization.note && (
+                                        <p className="w-full text-[11px] text-slate-600 leading-snug">
+                                          {r.planningAuthorization.note}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+                                </>
+                              )
                             )}
                           </div>
 

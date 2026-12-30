@@ -16,7 +16,7 @@ import type {
   PlanningReviewResult,
   SuspensionRecord,
 } from '../types';
-import { reviewPlanningFile } from '../utils/planningReviewer';
+import { countBusinessDaysUntil, reviewPlanningFile } from '../utils/planningReviewer';
 
 export interface PlanningApprovalPayload {
   webApproved: boolean;
@@ -24,10 +24,22 @@ export interface PlanningApprovalPayload {
   reviewedAt: string;
 }
 
+export interface PlanningAutoRejectPayload {
+  modality: PlanningModality;
+  requiredDays: number;
+  businessDaysLeft: number | null;
+  detail: string;
+}
+
 interface UploadModalProps {
   open: boolean;
   record: SuspensionRecord | null;
   kind: AttachmentKind;
+  isDirector?: boolean;
+  onAutoRejectPlanning?: (
+    recordId: string,
+    payload: PlanningAutoRejectPayload,
+  ) => Promise<void>;
   onClose: () => void;
   onUpload: (
     recordId: string,
@@ -37,14 +49,24 @@ interface UploadModalProps {
   ) => Promise<void>;
 }
 
-export function UploadModal({ open, record, kind, onClose, onUpload }: UploadModalProps) {
+export function UploadModal({
+  open,
+  record,
+  kind,
+  isDirector = false,
+  onAutoRejectPlanning,
+  onClose,
+  onUpload,
+}: UploadModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [modality, setModality] = useState<PlanningModality>('B');
   const [reviewing, setReviewing] = useState(false);
   const [reviewResult, setReviewResult] = useState<PlanningReviewResult | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [autoRejected, setAutoRejected] = useState(false);
 
+  const recordId = record?.id;
   useEffect(() => {
     if (!open) return;
     setSelectedFile(null);
@@ -52,7 +74,8 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
     setReviewing(false);
     setReviewResult(null);
     setReviewError(null);
-  }, [open, record, kind]);
+    setAutoRejected(false);
+  }, [open, recordId, kind]);
 
   useEffect(() => {
     if (!open) return;
@@ -66,11 +89,15 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
   if (!open || !record) return null;
 
   const isPlanning = kind === 'planning';
+  const requiredDays = modality === 'A' ? 10 : 5;
+  const businessDaysLeft = isPlanning ? countBusinessDaysUntil(record.date) : null;
+  const isPastDeadline =
+    isPlanning && businessDaysLeft !== null && businessDaysLeft < requiredDays;
   const canSubmit =
     !submitting &&
     !reviewing &&
     Boolean(selectedFile) &&
-    (!isPlanning || Boolean(reviewResult?.approved));
+    (!isPlanning || (Boolean(reviewResult?.approved) && !isPastDeadline));
 
   const requiredCriteria = reviewResult?.criteria.filter((c) => c.required) ?? [];
   const passedRequiredCount = requiredCriteria.filter((c) => c.status === 'cumple').length;
@@ -79,6 +106,7 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
     setSelectedFile(file);
     setReviewResult(null);
     setReviewError(null);
+    setAutoRejected(false);
   }
 
   function handleModalityChange(next: PlanningModality) {
@@ -86,6 +114,7 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
     setModality(next);
     setReviewResult(null);
     setReviewError(null);
+    setAutoRejected(false);
   }
 
   async function handleReviewPlanning() {
@@ -94,6 +123,7 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
     setReviewing(true);
     setReviewError(null);
     setReviewResult(null);
+    setAutoRejected(false);
 
     try {
       const result = await reviewPlanningFile(selectedFile, {
@@ -102,6 +132,23 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
         suspensionDate: record.date,
       });
       setReviewResult(result);
+
+      const plazoCriterion = result.criteria.find((c) => c.id === 'plazo_anticipacion');
+      if (
+        isDirector &&
+        onAutoRejectPlanning &&
+        plazoCriterion?.status === 'no_cumple' &&
+        record.planningAuthorization?.status !== 'autorizada'
+      ) {
+        const daysLeft = countBusinessDaysUntil(record.date);
+        await onAutoRejectPlanning(record.id, {
+          modality,
+          requiredDays: modality === 'A' ? 10 : 5,
+          businessDaysLeft: daysLeft,
+          detail: plazoCriterion.detail,
+        });
+        setAutoRejected(true);
+      }
     } catch (err) {
       setReviewError(
         err instanceof Error && err.message
@@ -242,6 +289,21 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
                     </label>
                   </div>
                 </fieldset>
+
+                {isPastDeadline && isDirector && (
+                  <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950 leading-relaxed flex items-start gap-2.5">
+                    <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p>
+                      <strong>Fuera de plazo (Modalidad {modality}):</strong>{' '}
+                      {businessDaysLeft !== null && businessDaysLeft >= 0
+                        ? `faltan solo ${businessDaysLeft} ${businessDaysLeft === 1 ? 'día hábil' : 'días hábiles'}`
+                        : `la fecha ya pasó`}{' '}
+                      y se exige un mínimo de <strong>{requiredDays} días hábiles</strong> de
+                      anticipación. Al revisar esta planificación, quedará{' '}
+                      <strong>rechazada automáticamente y No autorizada</strong>.
+                    </p>
+                  </div>
+                )}
               </>
             )}
 
@@ -361,19 +423,27 @@ export function UploadModal({ open, record, kind, onClose, onUpload }: UploadMod
                       )}
                       <div className="space-y-1 min-w-0">
                         <p className="text-sm font-bold leading-snug">
-                          {reviewResult.approved
-                            ? 'Planificación visada — cumple con todos los criterios obligatorios'
-                            : `No cumple aún (${passedRequiredCount}/${requiredCriteria.length} criterios obligatorios aprobados)`}
+                          {autoRejected
+                            ? 'Planificación rechazada automáticamente — fuera de plazo (No autorizada)'
+                            : reviewResult.approved
+                              ? 'Planificación visada — cumple con todos los criterios obligatorios'
+                              : `No cumple aún (${passedRequiredCount}/${requiredCriteria.length} criterios obligatorios aprobados)`}
                         </p>
                         <p className="text-xs leading-relaxed opacity-90">
                           {reviewResult.summary}
                         </p>
-                        {!reviewResult.approved && (
+                        {autoRejected ? (
+                          <p className="text-xs font-semibold pt-0.5">
+                            Como supera los días establecidos de anticipación, el sistema la
+                            registró automáticamente como <strong>No autorizada</strong> y no
+                            permite subirla.
+                          </p>
+                        ) : !reviewResult.approved ? (
                           <p className="text-xs font-semibold pt-0.5">
                             Corrige los puntos marcados como &quot;No cumple&quot;, vuelve a elegir
                             el archivo y presiona revisar para habilitar la subida.
                           </p>
-                        )}
+                        ) : null}
                       </div>
                     </div>
 

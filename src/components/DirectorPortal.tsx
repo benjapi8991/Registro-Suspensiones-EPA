@@ -336,7 +336,7 @@ export function DirectorPortal({
                               <span className="text-xs text-slate-400 whitespace-nowrap">
                                 No requiere
                               </span>
-                            ) : !r.planning ? (
+                            ) : !r.planning && !r.planningAuthorization ? (
                               <span className="text-xs text-slate-400 whitespace-nowrap">
                                 Sin planificación
                               </span>
@@ -447,14 +447,29 @@ export function DirectorPortal({
                               </div>
                             </div>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpenUpload(r, 'planning')}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-semibold cursor-pointer"
-                            >
-                              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Subir planificación</span>
-                            </button>
+                            <div className="w-full flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onOpenUpload(r, 'planning')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-semibold cursor-pointer"
+                              >
+                                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Subir planificación</span>
+                              </button>
+                              {r.planningAuthorization?.status === 'no_autorizada' && (
+                                <div className="w-full flex flex-col gap-1 pt-0.5">
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 w-fit">
+                                    <XCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>No autorizada</span>
+                                  </span>
+                                  {r.planningAuthorization.note && (
+                                    <p className="text-[11px] text-slate-600 leading-snug">
+                                      {r.planningAuthorization.note}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           )
                         )}
                         {r.evidence ? (

@@ -12,7 +12,7 @@ import { LoginView } from './components/LoginView';
 import { PendingAccessView } from './components/PendingAccessView';
 import { RecordModal, type RecordFormValues } from './components/RecordModal';
 import { ToastContainer } from './components/ToastContainer';
-import { UploadModal } from './components/UploadModal';
+import { UploadModal, type PlanningAutoRejectPayload } from './components/UploadModal';
 import {
   canonicalizeGardenName,
   DEFAULT_RBDS,
@@ -67,6 +67,7 @@ import {
   updateSuspensionRecordInDb,
   upsertGardenRbd,
 } from './utils/firestoreService';
+import { countBusinessDaysUntil } from './utils/planningReviewer';
 import {
   buildFullBackupPayload,
   deleteAttachmentBlob,
@@ -561,6 +562,33 @@ export default function App() {
     }
   }, [deletingRecord, canAdminEdit, showToast]);
 
+  const handleAutoRejectPlanning = useCallback(
+    async (recordId: string, payload: PlanningAutoRejectPayload) => {
+      if (!user || role !== 'director') return;
+      const target = recordsRef.current.find((item) => item.id === recordId);
+      if (target?.planningAuthorization?.status === 'autorizada') return;
+
+      const notePrefix = `Rechazada automáticamente por plazo vencido (Modalidad ${payload.modality}: mínimo ${payload.requiredDays} días hábiles de anticipación). `;
+      const note = `${notePrefix}${payload.detail}`.slice(0, 500);
+
+      try {
+        await updatePlanningAuthorization(recordId, {
+          status: 'no_autorizada',
+          note,
+          byEmail: (user.email || '').trim().toLowerCase(),
+          at: new Date().toISOString(),
+        });
+        showToast(
+          'Planificación rechazada automáticamente y marcada como No autorizada por estar fuera de plazo',
+          'error',
+        );
+      } catch {
+        showToast('No se pudo registrar el rechazo automático por plazo vencido', 'error');
+      }
+    },
+    [user, role, showToast],
+  );
+
   // Attachments: metadata in Firestore + file bytes in IndexedDB
   const handleUploadFile = useCallback(
     async (
@@ -576,6 +604,30 @@ export default function App() {
       if (role === 'admin' && !canAdminEdit) {
         showToast('Tu cuenta está configurada en modo solo lectura', 'warning');
         return;
+      }
+
+      if (role === 'director' && kind === 'planning' && user) {
+        const rec = recordsRef.current.find((item) => item.id === recordId);
+        if (rec) {
+          const modality = planningApproval?.reviewModality ?? 'B';
+          const requiredDays = modality === 'A' ? 10 : 5;
+          const daysLeft = countBusinessDaysUntil(rec.date);
+          if (daysLeft === null || daysLeft < requiredDays) {
+            const detail =
+              daysLeft === null
+                ? 'No se pudo verificar la fecha de la suspensión.'
+                : daysLeft >= 0
+                  ? `Faltan solo ${daysLeft} ${daysLeft === 1 ? 'día hábil' : 'días hábiles'} hasta la fecha registrada.`
+                  : `La fecha registrada ya pasó (${Math.abs(daysLeft)} ${Math.abs(daysLeft) === 1 ? 'día hábil' : 'días hábiles'} atrás).`;
+            await handleAutoRejectPlanning(recordId, {
+              modality,
+              requiredDays,
+              businessDaysLeft: daysLeft,
+              detail,
+            });
+            return;
+          }
+        }
       }
       try {
         const dataUrl = await readFileAsDataUrl(file);
@@ -643,7 +695,7 @@ export default function App() {
         showToast('No se pudo guardar el archivo seleccionado', 'error');
       }
     },
-    [role, user, canAdminEdit, showToast],
+    [role, user, canAdminEdit, handleAutoRejectPlanning, showToast],
   );
 
   const handleMarkNotificationRead = useCallback(
@@ -1039,6 +1091,8 @@ export default function App() {
         open={uploadModalState.open}
         record={uploadModalState.record}
         kind={uploadModalState.kind}
+        isDirector={role === 'director'}
+        onAutoRejectPlanning={handleAutoRejectPlanning}
         onClose={() =>
           setUploadModalState({ open: false, record: null, kind: 'evidence' })
         }

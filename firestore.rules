@@ -338,6 +338,17 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly(['planning', 'planningAuthorization', 'updatedAt'])
               && incoming().planningAuthorization == null
             )
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['planningAuthorization', 'updatedAt'])
+              && incoming().planningAuthorization != null
+              && incoming().planningAuthorization.status == 'no_autorizada'
+              && incoming().planningAuthorization.byEmail.lower() == request.auth.token.email.lower()
+              && (
+                !('planningAuthorization' in existing())
+                || existing().planningAuthorization == null
+                || existing().planningAuthorization.status != 'autorizada'
+              )
+            )
           ))
       );
       allow delete: if isAdminEditor() && isValidId(recordId);
