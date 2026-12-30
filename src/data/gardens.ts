@@ -38,47 +38,216 @@ export const LIMITS = {
 } as const;
 
 export const GARDENS: readonly string[] = [
-  'Jardín Cuncunitas',
-  'Jardín Sol Naciente',
-  'Jardín los Pingüinitos',
-  'Jardín Rincón de los Angelitos',
-  'Jardín Almendritas',
-  'Jardín Burbujitas de colores',
-  'Jardín Castillo de Colores',
-  'Jardín Conejitos Saltarines',
-  'Jardín Infantil Pakarín',
-  'Jardín Infantil Huipu-Peikiññ',
+  'Sala Cuna y Jardín Infantil Cuncunitas',
+  'Sala Cuna y Jardín Infantil Sol Naciente',
+  'Sala Cuna y Jardín Infantil Los Pingüinitos',
+  'Sala Cuna y Jardín Infantil Rincón de los Angelitos',
+  'Sala Cuna y Jardín Infantil Almendritas',
+  'Sala Cuna y Jardín Infantil Burbujitas de Colores',
+  'Sala Cuna y Jardín Infantil Castillo de Colores',
+  'Sala Cuna y Jardín Infantil Conejitos Saltarines',
+  'Sala Cuna y Jardín Infantil Pakarín',
+  'Sala Cuna y Jardín Infantil Huipu-Peikiññ',
   'Jardín Infantil Millahue',
-  'Jardín Antu Yampai',
-  'Jardín Infantil Pulgarcita',
-  'Jardín Infantil Castillo de Alegría',
-  'Jardín Infantil Campanitas de Jahuel',
-  'Jardín Infantil Tipitín',
-  'Jardín Infantil Enanitos del Bosque',
+  'Sala Cuna Antu Yampai',
+  'Sala Cuna y Jardín Infantil Pulgarcita',
+  'Sala Cuna y Jardín Infantil Castillo de Alegría',
+  'Sala Cuna y Jardín Infantil Campanitas de Jahuel',
+  'Sala Cuna y Jardín Infantil Tipitín',
+  'Sala Cuna y Jardín Infantil Enanitos del Bosque',
   'Sala Cuna y Jardín Infantil Los Enanitos',
   'Sala Cuna y Jardín Infantil Tañi Ruka',
   'Sala Cuna y Jardín Infantil Villa el Sol',
   'Sala Cuna Los Angelitos de San José',
-  'Jardín Infantil Casita El Sol',
-  'Jardín Infantil Mazorquita',
-  'Jardín Infantil Semillitas de amor',
-  'Jardín Infantil Los Capullitos',
-  'Jardín Infantil Luciérnagas',
-  'Jardín Mirasol',
+  'Sala Cuna y Jardín Infantil Casita El Sol',
+  'Sala Cuna y Jardín Infantil Mazorquita',
+  'Sala Cuna y Jardín Infantil Semillitas de Amor',
+  'Sala Cuna y Jardín Infantil Los Capullitos',
+  'Sala Cuna y Jardín Infantil Luciérnagas',
+  'Sala Cuna y Jardín Infantil Mirasol',
 ];
 
-export const DEFAULT_RBDS: Record<string, string> = {
-  'Jardín Infantil Millahue': '33669',
-};
-
-export function slugifyGardenId(name: string): string {
-  return name
+function rawSlugify(value: string): string {
+  return value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 120);
+}
+
+// Preserves original Firestore gardenId values so existing records, RBDs,
+// directorProfiles, accessRequests, and security rules stay 100% compatible.
+const LEGACY_ENTRIES: ReadonlyArray<{ legacyName: string; canonicalName: string; id: string }> = [
+  {
+    legacyName: 'Jardín Cuncunitas',
+    canonicalName: 'Sala Cuna y Jardín Infantil Cuncunitas',
+    id: 'jardin-cuncunitas',
+  },
+  {
+    legacyName: 'Jardín Sol Naciente',
+    canonicalName: 'Sala Cuna y Jardín Infantil Sol Naciente',
+    id: 'jardin-sol-naciente',
+  },
+  {
+    legacyName: 'Jardín los Pingüinitos',
+    canonicalName: 'Sala Cuna y Jardín Infantil Los Pingüinitos',
+    id: 'jardin-los-pinguinitos',
+  },
+  {
+    legacyName: 'Jardín Rincón de los Angelitos',
+    canonicalName: 'Sala Cuna y Jardín Infantil Rincón de los Angelitos',
+    id: 'jardin-rincon-de-los-angelitos',
+  },
+  {
+    legacyName: 'Jardín Almendritas',
+    canonicalName: 'Sala Cuna y Jardín Infantil Almendritas',
+    id: 'jardin-almendritas',
+  },
+  {
+    legacyName: 'Jardín Burbujitas de colores',
+    canonicalName: 'Sala Cuna y Jardín Infantil Burbujitas de Colores',
+    id: 'jardin-burbujitas-de-colores',
+  },
+  {
+    legacyName: 'Jardín Castillo de Colores',
+    canonicalName: 'Sala Cuna y Jardín Infantil Castillo de Colores',
+    id: 'jardin-castillo-de-colores',
+  },
+  {
+    legacyName: 'Jardín Conejitos Saltarines',
+    canonicalName: 'Sala Cuna y Jardín Infantil Conejitos Saltarines',
+    id: 'jardin-conejitos-saltarines',
+  },
+  {
+    legacyName: 'Jardín Infantil Pakarín',
+    canonicalName: 'Sala Cuna y Jardín Infantil Pakarín',
+    id: 'jardin-infantil-pakarin',
+  },
+  {
+    legacyName: 'Jardín Infantil Huipu-Peikiññ',
+    canonicalName: 'Sala Cuna y Jardín Infantil Huipu-Peikiññ',
+    id: 'jardin-infantil-huipu-peikinn',
+  },
+  {
+    legacyName: 'Jardín Infantil Millahue',
+    canonicalName: 'Jardín Infantil Millahue',
+    id: 'jardin-infantil-millahue',
+  },
+  {
+    legacyName: 'Jardín Antu Yampai',
+    canonicalName: 'Sala Cuna Antu Yampai',
+    id: 'jardin-antu-yampai',
+  },
+  {
+    legacyName: 'Jardín Infantil Pulgarcita',
+    canonicalName: 'Sala Cuna y Jardín Infantil Pulgarcita',
+    id: 'jardin-infantil-pulgarcita',
+  },
+  {
+    legacyName: 'Jardín Infantil Castillo de Alegría',
+    canonicalName: 'Sala Cuna y Jardín Infantil Castillo de Alegría',
+    id: 'jardin-infantil-castillo-de-alegria',
+  },
+  {
+    legacyName: 'Jardín Infantil Campanitas de Jahuel',
+    canonicalName: 'Sala Cuna y Jardín Infantil Campanitas de Jahuel',
+    id: 'jardin-infantil-campanitas-de-jahuel',
+  },
+  {
+    legacyName: 'Jardín Infantil Tipitín',
+    canonicalName: 'Sala Cuna y Jardín Infantil Tipitín',
+    id: 'jardin-infantil-tipitin',
+  },
+  {
+    legacyName: 'Jardín Infantil Enanitos del Bosque',
+    canonicalName: 'Sala Cuna y Jardín Infantil Enanitos del Bosque',
+    id: 'jardin-infantil-enanitos-del-bosque',
+  },
+  {
+    legacyName: 'Sala Cuna y Jardín Infantil Los Enanitos',
+    canonicalName: 'Sala Cuna y Jardín Infantil Los Enanitos',
+    id: 'sala-cuna-y-jardin-infantil-los-enanitos',
+  },
+  {
+    legacyName: 'Sala Cuna y Jardín Infantil Tañi Ruka',
+    canonicalName: 'Sala Cuna y Jardín Infantil Tañi Ruka',
+    id: 'sala-cuna-y-jardin-infantil-tani-ruka',
+  },
+  {
+    legacyName: 'Sala Cuna y Jardín Infantil Villa el Sol',
+    canonicalName: 'Sala Cuna y Jardín Infantil Villa el Sol',
+    id: 'sala-cuna-y-jardin-infantil-villa-el-sol',
+  },
+  {
+    legacyName: 'Sala Cuna Los Angelitos de San José',
+    canonicalName: 'Sala Cuna Los Angelitos de San José',
+    id: 'sala-cuna-los-angelitos-de-san-jose',
+  },
+  {
+    legacyName: 'Jardín Infantil Casita El Sol',
+    canonicalName: 'Sala Cuna y Jardín Infantil Casita El Sol',
+    id: 'jardin-infantil-casita-el-sol',
+  },
+  {
+    legacyName: 'Jardín Infantil Mazorquita',
+    canonicalName: 'Sala Cuna y Jardín Infantil Mazorquita',
+    id: 'jardin-infantil-mazorquita',
+  },
+  {
+    legacyName: 'Jardín Infantil Semillitas de amor',
+    canonicalName: 'Sala Cuna y Jardín Infantil Semillitas de Amor',
+    id: 'jardin-infantil-semillitas-de-amor',
+  },
+  {
+    legacyName: 'Jardín Infantil Los Capullitos',
+    canonicalName: 'Sala Cuna y Jardín Infantil Los Capullitos',
+    id: 'jardin-infantil-los-capullitos',
+  },
+  {
+    legacyName: 'Jardín Infantil Luciérnagas',
+    canonicalName: 'Sala Cuna y Jardín Infantil Luciérnagas',
+    id: 'jardin-infantil-luciernagas',
+  },
+  {
+    legacyName: 'Jardín Mirasol',
+    canonicalName: 'Sala Cuna y Jardín Infantil Mirasol',
+    id: 'jardin-mirasol',
+  },
+];
+
+const GARDEN_ID_BY_SLUG: Record<string, string> = {};
+const GARDEN_CANONICAL_BY_SLUG: Record<string, string> = {};
+const GARDEN_CANONICAL_BY_ID: Record<string, string> = {};
+
+for (const entry of LEGACY_ENTRIES) {
+  const legacySlug = rawSlugify(entry.legacyName);
+  const canonicalSlug = rawSlugify(entry.canonicalName);
+  GARDEN_ID_BY_SLUG[legacySlug] = entry.id;
+  GARDEN_ID_BY_SLUG[canonicalSlug] = entry.id;
+  GARDEN_CANONICAL_BY_SLUG[legacySlug] = entry.canonicalName;
+  GARDEN_CANONICAL_BY_SLUG[canonicalSlug] = entry.canonicalName;
+  GARDEN_CANONICAL_BY_ID[entry.id] = entry.canonicalName;
+}
+
+export function canonicalizeGardenName(name: string): string {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return '';
+  return GARDEN_CANONICAL_BY_SLUG[rawSlugify(trimmed)] || trimmed;
+}
+
+export function getGardenNameById(gardenId: string): string {
+  return GARDEN_CANONICAL_BY_ID[gardenId] || '';
+}
+
+export const DEFAULT_RBDS: Record<string, string> = {
+  'Jardín Infantil Millahue': '33669',
+};
+
+export function slugifyGardenId(name: string): string {
+  const slug = rawSlugify(name);
+  return GARDEN_ID_BY_SLUG[slug] || slug;
 }
 
 export function isInstitutionalEmail(email: string | null | undefined): boolean {

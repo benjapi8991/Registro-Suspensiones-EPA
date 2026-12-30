@@ -15,6 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  canonicalizeGardenName,
   getAdminPermissionDocId,
   isAuthorizedAdminEmail,
   slugifyGardenId,
@@ -91,7 +92,7 @@ export function mapFirestoreRecord(id: string, data: Record<string, unknown>): S
   return {
     id,
     gardenId: String(data.gardenId || ''),
-    garden: String(data.garden || ''),
+    garden: canonicalizeGardenName(String(data.garden || '')),
     rbd: String(data.rbd || ''),
     date: String(data.date || ''),
     duration: (data.duration === 'medio' ? 'medio' : 'completo') as SuspensionDuration,
@@ -135,7 +136,7 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
           email: String(d.email || user.email || ''),
           displayName: String(d.displayName || user.displayName || ''),
           gardenId: String(d.gardenId || ''),
-          gardenName: String(d.gardenName || ''),
+          gardenName: canonicalizeGardenName(String(d.gardenName || '')),
           assignedByUid: String(d.assignedByUid || ''),
           createdAt: timestampToIso(d.createdAt),
           updatedAt: timestampToIso(d.updatedAt),
@@ -161,7 +162,7 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
           email: String(d.email || user.email || ''),
           displayName: String(d.displayName || user.displayName || ''),
           requestedGardenId: String(d.requestedGardenId || ''),
-          requestedGardenName: String(d.requestedGardenName || ''),
+          requestedGardenName: canonicalizeGardenName(String(d.requestedGardenName || '')),
           status:
             d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',
           createdAt: timestampToIso(d.createdAt),
@@ -392,7 +393,7 @@ export async function fetchAccessManagementData(): Promise<{
         email: String(d.email || ''),
         displayName: String(d.displayName || ''),
         requestedGardenId: String(d.requestedGardenId || ''),
-        requestedGardenName: String(d.requestedGardenName || ''),
+        requestedGardenName: canonicalizeGardenName(String(d.requestedGardenName || '')),
         status:
           d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',
         createdAt: timestampToIso(d.createdAt),
@@ -407,7 +408,7 @@ export async function fetchAccessManagementData(): Promise<{
         email: String(d.email || ''),
         displayName: String(d.displayName || ''),
         gardenId: String(d.gardenId || ''),
-        gardenName: String(d.gardenName || ''),
+        gardenName: canonicalizeGardenName(String(d.gardenName || '')),
         assignedByUid: String(d.assignedByUid || ''),
         createdAt: timestampToIso(d.createdAt),
         updatedAt: timestampToIso(d.updatedAt),
@@ -600,7 +601,7 @@ export function mapFirestoreNotification(
     id,
     recordId: String(data.recordId || ''),
     gardenId: String(data.gardenId || ''),
-    gardenName: String(data.gardenName || ''),
+    gardenName: canonicalizeGardenName(String(data.gardenName || '')),
     recordDate: String(data.recordDate || ''),
     kind: data.kind === 'planning' ? 'planning' : 'evidence',
     fileName: String(data.fileName || 'documento'),

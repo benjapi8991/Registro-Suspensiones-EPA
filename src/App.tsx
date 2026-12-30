@@ -14,8 +14,10 @@ import { RecordModal, type RecordFormValues } from './components/RecordModal';
 import { ToastContainer } from './components/ToastContainer';
 import { UploadModal } from './components/UploadModal';
 import {
+  canonicalizeGardenName,
   DEFAULT_RBDS,
   formatDateCL,
+  getGardenNameById,
   INSTITUTIONAL_DOMAIN,
   isInstitutionalEmail,
   isSuperAdminEmail,
@@ -255,8 +257,11 @@ export default function App() {
         const merged: Record<string, string> = { ...DEFAULT_RBDS };
         for (const docSnap of snapshot.docs) {
           const d = docSnap.data();
-          if (typeof d.name === 'string' && typeof d.rbd === 'string') {
-            merged[d.name] = d.rbd;
+          const name =
+            canonicalizeGardenName(typeof d.name === 'string' ? d.name : '') ||
+            getGardenNameById(docSnap.id);
+          if (name && typeof d.rbd === 'string') {
+            merged[name] = d.rbd;
           }
         }
         setRbds(merged);

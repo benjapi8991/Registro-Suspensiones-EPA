@@ -1,4 +1,4 @@
-import { DEFAULT_RBDS } from '../data/gardens';
+import { canonicalizeGardenName, DEFAULT_RBDS } from '../data/gardens';
 import type { BackupPayload, PinStore, SuspensionRecord } from '../types';
 import { hashPin } from './crypto';
 
@@ -132,7 +132,16 @@ export function loadRbds(): Record<string, string> {
   try {
     const raw = localStorage.getItem(STORAGE_RBDS_KEY);
     if (!raw) return { ...DEFAULT_RBDS };
-    return { ...DEFAULT_RBDS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const merged: Record<string, string> = { ...DEFAULT_RBDS };
+    if (parsed && typeof parsed === 'object') {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') {
+          merged[canonicalizeGardenName(k)] = v;
+        }
+      }
+    }
+    return merged;
   } catch {
     return { ...DEFAULT_RBDS };
   }
@@ -278,12 +287,20 @@ export async function restoreFromBackupPayload(
   }
 
   // Migrate any inline base64 attachments from legacy backups into IndexedDB
-  const { records } = await migrateInlineRecordFiles(data.records);
+  const { records: rawRecords } = await migrateInlineRecordFiles(data.records);
+  const records = rawRecords.map((r) => ({
+    ...r,
+    garden: canonicalizeGardenName(r.garden),
+  }));
 
-  const rbds: Record<string, string> = {
-    ...DEFAULT_RBDS,
-    ...(data.rbds && typeof data.rbds === 'object' ? data.rbds : {}),
-  };
+  const rbds: Record<string, string> = { ...DEFAULT_RBDS };
+  if (data.rbds && typeof data.rbds === 'object') {
+    for (const [k, v] of Object.entries(data.rbds)) {
+      if (typeof v === 'string') {
+        rbds[canonicalizeGardenName(k)] = v;
+      }
+    }
+  }
 
   let pinStore: PinStore = loadPinStore();
   if (data.pinStore && typeof data.pinStore === 'object') {
