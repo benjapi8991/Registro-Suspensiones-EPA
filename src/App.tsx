@@ -44,6 +44,7 @@ import type {
 import { downloadOficioWord, exportToExcel, exportToPDF } from './utils/exports';
 import {
   approveAsDirector,
+  batchUpsertGardenRbds,
   createSuspensionRecordInDb,
   createUploadNotification,
   deleteSuspensionRecordInDb,
@@ -64,7 +65,6 @@ import {
   updateSuspensionRecordInDb,
   upsertGardenRbd,
 } from './utils/firestoreService';
-import { sendInstitutionalEmailNotification } from './utils/emailNotifier';
 import {
   buildFullBackupPayload,
   deleteAttachmentBlob,
@@ -198,11 +198,6 @@ export default function App() {
 
       if (resolved.role === 'pending' && requestedGarden) {
         await submitOrUpdateAccessRequest(firebaseUser, requestedGarden);
-        void sendInstitutionalEmailNotification(firebaseUser, {
-          eventType: 'access_request',
-          gardenName: requestedGarden,
-          displayName: firebaseUser.displayName || '',
-        });
         const refreshed = await resolveUserIdentity(firebaseUser);
         setAccessRequest(refreshed.accessRequest);
         setRole('pending');
@@ -260,7 +255,7 @@ export default function App() {
         const merged: Record<string, string> = { ...DEFAULT_RBDS };
         for (const docSnap of snapshot.docs) {
           const d = docSnap.data();
-          if (typeof d.name === 'string' && typeof d.rbd === 'string' && d.rbd) {
+          if (typeof d.name === 'string' && typeof d.rbd === 'string') {
             merged[d.name] = d.rbd;
           }
         }
@@ -506,6 +501,44 @@ export default function App() {
     [user, canAdminEdit, showToast],
   );
 
+  const handleSaveGardenRbd = useCallback(
+    async (gardenName: string, rbd: string) => {
+      if (!user || !canAdminEdit) return;
+      try {
+        await upsertGardenRbd(gardenName, rbd);
+        showToast(
+          rbd.trim()
+            ? `RBD ${rbd.trim()} guardado para ${gardenName}`
+            : `RBD eliminado para ${gardenName}`,
+          'success',
+        );
+      } catch (err) {
+        showToast('No se pudo guardar el RBD en la base de datos', 'error');
+        throw err;
+      }
+    },
+    [user, canAdminEdit, showToast],
+  );
+
+  const handleSaveGardenRbdsBatch = useCallback(
+    async (entries: Array<{ gardenName: string; rbd: string }>) => {
+      if (!user || !canAdminEdit || entries.length === 0) return;
+      try {
+        await batchUpsertGardenRbds(entries);
+        showToast(
+          entries.length === 1
+            ? `RBD guardado para ${entries[0].gardenName}`
+            : `${entries.length} RBD guardados correctamente`,
+          'success',
+        );
+      } catch (err) {
+        showToast('No se pudieron guardar los RBD en la base de datos', 'error');
+        throw err;
+      }
+    },
+    [user, canAdminEdit, showToast],
+  );
+
   const handleConfirmDelete = useCallback(async () => {
     if (!deletingRecord || !canAdminEdit) return;
     try {
@@ -584,13 +617,6 @@ export default function App() {
             } catch {
               // Keep upload successful even if notification write fails transiently
             }
-            void sendInstitutionalEmailNotification(user, {
-              eventType: kind === 'planning' ? 'planning_upload' : 'evidence_upload',
-              gardenName: rec.garden,
-              recordDate: rec.date,
-              fileName: file.name,
-              displayName: user.displayName || '',
-            });
             setEmailReminderState({
               open: true,
               kind,
@@ -918,11 +944,6 @@ export default function App() {
           accessRequest={accessRequest}
           onSubmitRequest={async (gardenName) => {
             await submitOrUpdateAccessRequest(user, gardenName);
-            void sendInstitutionalEmailNotification(user, {
-              eventType: 'access_request',
-              gardenName,
-              displayName: user.displayName || '',
-            });
             await refreshIdentity(user);
             showToast('Solicitud enviada a las Encargadas EPA', 'success');
           }}
@@ -971,6 +992,8 @@ export default function App() {
           }
           onMarkNotificationRead={(notifId) => void handleMarkNotificationRead(notifId)}
           onMarkAllNotificationsRead={() => void handleMarkAllNotificationsRead()}
+          onSaveRbd={handleSaveGardenRbd}
+          onSaveRbdsBatch={handleSaveGardenRbdsBatch}
           onOpenAccessManager={() => {
             setAccessManagerOpen(true);
             void loadAccessData();

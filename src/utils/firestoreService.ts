@@ -231,6 +231,27 @@ export async function upsertGardenRbd(gardenName: string, rbd: string): Promise<
   }
 }
 
+export async function batchUpsertGardenRbds(
+  entries: Array<{ gardenName: string; rbd: string }>,
+): Promise<void> {
+  if (entries.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const entry of entries) {
+      const gardenId = slugifyGardenId(entry.gardenName);
+      batch.set(doc(db, 'gardens', gardenId), {
+        id: gardenId,
+        name: entry.gardenName.slice(0, 140),
+        rbd: entry.rbd.trim().slice(0, 20),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'gardens');
+  }
+}
+
 export async function createSuspensionRecordInDb(
   adminUid: string,
   payload: {
