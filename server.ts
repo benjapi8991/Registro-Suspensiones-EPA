@@ -3,6 +3,9 @@ import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import nodemailer from 'nodemailer';
 import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 
@@ -11,6 +14,246 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB binary limit
+
+const INSTITUTIONAL_EMAIL_DOMAIN = 'edu.slepaconcagua.gob.cl';
+const NOTIFICATION_EMAIL_RECIPIENTS = [
+  'maira.serrano.ponce@edu.slepaconcagua.gob.cl',
+  'fernanda.toro@edu.slepaconcagua.gob.cl',
+  'primera.infancia@edu.slepaconcagua.gob.cl',
+] as const;
+
+type NotificationEventType = 'access_request' | 'planning_upload' | 'evidence_upload';
+
+function loadFirebaseProjectId(): string {
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { projectId?: unknown };
+    return typeof raw.projectId === 'string' ? raw.projectId.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
+const firebaseAdminApp = FIREBASE_PROJECT_ID
+  ? getApps().length
+    ? getApp()
+    : initializeApp({ projectId: FIREBASE_PROJECT_ID })
+  : null;
+
+const emailRateMap = new Map<string, number[]>();
+const emailDedupeMap = new Map<string, number>();
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderBreaks(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function formatDateChile(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function buildSafeAppUrl(): string {
+  const candidate = (process.env.APP_URL || '').trim();
+  if (/^https?:\/\/[^\s]+$/i.test(candidate)) {
+    return candidate;
+  }
+  return '';
+}
+
+function checkEmailRateAndDedupe(uid: string, dedupeKey: string): 'ok' | 'deduped' | 'rate_limited' {
+  const now = Date.now();
+  const windowMs = 5 * 60 * 1000;
+  const dedupeMs = 60 * 1000;
+
+  if (emailRateMap.size > 500) {
+    for (const [k, stamps] of emailRateMap) {
+      const fresh = stamps.filter((t) => now - t < windowMs);
+      if (fresh.length === 0) emailRateMap.delete(k);
+      else emailRateMap.set(k, fresh);
+    }
+  }
+  if (emailDedupeMap.size > 500) {
+    for (const [k, ts] of emailDedupeMap) {
+      if (now - ts >= dedupeMs) emailDedupeMap.delete(k);
+    }
+  }
+
+  const lastSame = emailDedupeMap.get(dedupeKey);
+  if (lastSame && now - lastSame < dedupeMs) {
+    return 'deduped';
+  }
+
+  const recent = (emailRateMap.get(uid) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= 10) {
+    return 'rate_limited';
+  }
+
+  recent.push(now);
+  emailRateMap.set(uid, recent);
+  emailDedupeMap.set(dedupeKey, now);
+  return 'ok';
+}
+
+function buildNotificationEmailContent(params: {
+  eventType: NotificationEventType;
+  actorEmail: string;
+  actorName: string;
+  gardenName: string;
+  recordDate: string;
+  fileName: string;
+}): { subject: string; text: string; html: string } {
+  const safeGarden = stripHeaderBreaks(params.gardenName);
+  const safeActorName = stripHeaderBreaks(params.actorName || params.actorEmail);
+  const safeActorEmail = stripHeaderBreaks(params.actorEmail);
+  const safeFileName = stripHeaderBreaks(params.fileName);
+  const formattedDate = params.recordDate ? formatDateChile(params.recordDate) : '';
+  const appUrl = buildSafeAppUrl();
+  const timestampLabel = new Date().toLocaleString('es-CL', {
+    timeZone: 'America/Santiago',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+
+  let badge = 'Aviso de la Plataforma';
+  let subject = `[Suspensiones 2027] Notificación — ${safeGarden}`;
+  let heading = 'Nueva notificación';
+  let intro = 'Se registró una nueva acción en la plataforma Seguimiento de Suspensiones 2027.';
+
+  if (params.eventType === 'access_request') {
+    badge = 'Validación de acceso';
+    subject = `[Suspensiones 2027] Solicitud de acceso — ${safeGarden}`;
+    heading = 'Nueva solicitud de validación de acceso';
+    intro = 'Una directora ingresó a la plataforma y solicitó validar su acceso institucional.';
+  } else if (params.eventType === 'planning_upload') {
+    badge = 'Planificación subida';
+    subject = `[Suspensiones 2027] Nueva planificación — ${safeGarden}${formattedDate ? ` (${formattedDate})` : ''}`;
+    heading = 'Se subió una nueva planificación';
+    intro =
+      'Una directora subió una planificación visada por la página web. Ingresa a la plataforma para revisarla y autorizarla o no autorizarla.';
+  } else if (params.eventType === 'evidence_upload') {
+    badge = 'Evidencia subida';
+    subject = `[Suspensiones 2027] Nueva evidencia — ${safeGarden}${formattedDate ? ` (${formattedDate})` : ''}`;
+    heading = 'Se subió una nueva evidencia';
+    intro = 'Una directora adjuntó nueva evidencia de respaldo a un registro de suspensión.';
+  }
+
+  const rows: Array<[string, string]> = [
+    ['Jardín Infantil', safeGarden],
+    ['Directora / Usuario', safeActorName ? `${safeActorName} (${safeActorEmail})` : safeActorEmail],
+  ];
+  if (formattedDate) rows.push(['Fecha de suspensión', formattedDate]);
+  if (safeFileName) rows.push(['Archivo adjunto', safeFileName]);
+  rows.push(['Fecha y hora del aviso', timestampLabel]);
+
+  const textLines = [
+    heading,
+    '',
+    intro,
+    '',
+    ...rows.map(([label, val]) => `- ${label}: ${val}`),
+    ...(appUrl ? ['', `Ingresar a la plataforma: ${appUrl}`] : []),
+    '',
+    'Servicio Local de Educación Pública de Aconcagua — Seguimiento de Suspensiones 2027',
+  ];
+
+  const htmlRows = rows
+    .map(
+      ([label, val]) =>
+        `<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#475569;font-weight:600;width:180px;">${escapeHtml(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a;">${escapeHtml(val)}</td></tr>`,
+    )
+    .join('');
+
+  const ctaHtml = appUrl
+    ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(appUrl)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:600;font-size:13px;padding:10px 18px;border-radius:8px;">Abrir plataforma</a></p>`
+    : '';
+
+  const html = `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+    <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+      <div style="background:#1e3a8a;padding:16px 24px;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;opacity:0.85;">${escapeHtml(badge)}</div>
+        <h1 style="margin:6px 0 0;font-size:18px;font-weight:700;">${escapeHtml(heading)}</h1>
+      </div>
+      <div style="padding:20px 24px;">
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#334155;">${escapeHtml(intro)}</p>
+        <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+          ${htmlRows}
+        </table>
+        ${ctaHtml}
+      </div>
+      <div style="padding:12px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+        Aviso automático — Seguimiento de Suspensiones 2027 · Servicio Local de Educación Pública de Aconcagua
+      </div>
+    </div>
+  </body></html>`;
+
+  return { subject, text: textLines.join('\n'), html };
+}
+
+async function deliverNotificationEmail(email: {
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<{ sent: boolean; provider?: string; reason?: string }> {
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+  const configuredFrom = (process.env.EMAIL_FROM || '').trim();
+
+  if (resendApiKey) {
+    const fromAddr = configuredFrom || 'onboarding@resend.dev';
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromAddr,
+        to: [...NOTIFICATION_EMAIL_RECIPIENTS],
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+      }),
+    });
+    if (!resp.ok) {
+      return { sent: false, provider: 'resend', reason: `provider_http_${resp.status}` };
+    }
+    return { sent: true, provider: 'resend' };
+  }
+
+  const smtpHost = (process.env.SMTP_HOST || '').trim();
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || '').trim();
+  if (smtpHost && smtpUser && smtpPass) {
+    const smtpPort = Number(process.env.SMTP_PORT) || 587;
+    const smtpSecure = smtpPort === 465 || process.env.SMTP_SECURE === 'true';
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+    await transporter.sendMail({
+      from: configuredFrom || smtpUser,
+      to: NOTIFICATION_EMAIL_RECIPIENTS.join(', '),
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
+    });
+    return { sent: true, provider: 'smtp' };
+  }
+
+  return { sent: false, reason: 'email_provider_not_configured' };
+}
 
 type Modality = 'A' | 'B';
 type CriterionStatus = 'cumple' | 'no_cumple' | 'informativo';
@@ -871,6 +1114,104 @@ function evaluatePlanningDocument(
 async function run() {
   const app = express();
   app.use(express.json({ limit: '16mb' }));
+
+  app.post('/api/send-notification-email', async (req: Request, res: Response) => {
+    try {
+      const authHeader = String(req.headers.authorization || '');
+      if (!authHeader.startsWith('Bearer ')) {
+        res.status(401).json({ error: 'No autorizado.' });
+        return;
+      }
+      const idToken = authHeader.slice('Bearer '.length).trim();
+      if (!idToken || !firebaseAdminApp) {
+        res.status(503).json({ error: 'Servicio de autenticación no disponible.' });
+        return;
+      }
+
+      let decoded;
+      try {
+        decoded = await getAdminAuth(firebaseAdminApp).verifyIdToken(idToken);
+      } catch {
+        res.status(401).json({ error: 'Sesión inválida o expirada.' });
+        return;
+      }
+
+      const actorEmail = (decoded.email || '').trim().toLowerCase();
+      if (
+        !decoded.email_verified ||
+        !actorEmail.endsWith(`@${INSTITUTIONAL_EMAIL_DOMAIN}`)
+      ) {
+        res.status(403).json({ error: 'Se requiere un correo institucional verificado.' });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        eventType?: unknown;
+        gardenName?: unknown;
+        recordDate?: unknown;
+        fileName?: unknown;
+        displayName?: unknown;
+      };
+
+      const eventType: NotificationEventType | null =
+        body.eventType === 'access_request' ||
+        body.eventType === 'planning_upload' ||
+        body.eventType === 'evidence_upload'
+          ? body.eventType
+          : null;
+      const gardenName =
+        typeof body.gardenName === 'string' ? body.gardenName.trim().slice(0, 140) : '';
+      const rawRecordDate =
+        typeof body.recordDate === 'string' ? body.recordDate.trim().slice(0, 10) : '';
+      const recordDate = /^\d{4}-\d{2}-\d{2}$/.test(rawRecordDate) ? rawRecordDate : '';
+      const fileName =
+        typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 240) : '';
+      const displayName =
+        typeof body.displayName === 'string'
+          ? body.displayName.trim().slice(0, 120)
+          : typeof decoded.name === 'string'
+            ? decoded.name.trim().slice(0, 120)
+            : '';
+
+      if (!eventType || !gardenName) {
+        res.status(400).json({ error: 'Faltan datos obligatorios para enviar el aviso.' });
+        return;
+      }
+
+      if (
+        (eventType === 'planning_upload' || eventType === 'evidence_upload') &&
+        !fileName
+      ) {
+        res.status(400).json({ error: 'Falta el nombre del documento.' });
+        return;
+      }
+
+      const dedupeKey = `${decoded.uid}|${eventType}|${gardenName}|${recordDate}|${fileName}`;
+      const gate = checkEmailRateAndDedupe(decoded.uid, dedupeKey);
+      if (gate === 'deduped') {
+        res.status(200).json({ sent: false, reason: 'deduped' });
+        return;
+      }
+      if (gate === 'rate_limited') {
+        res.status(429).json({ error: 'Demasiados avisos enviados recientemente.' });
+        return;
+      }
+
+      const email = buildNotificationEmailContent({
+        eventType,
+        actorEmail,
+        actorName: displayName,
+        gardenName,
+        recordDate,
+        fileName,
+      });
+
+      const outcome = await deliverNotificationEmail(email);
+      res.status(200).json(outcome);
+    } catch {
+      res.status(500).json({ error: 'No se pudo procesar el envío de correo.' });
+    }
+  });
 
   app.post('/api/review-planning', async (req: Request, res: Response) => {
     try {

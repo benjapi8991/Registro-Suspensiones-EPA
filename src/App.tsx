@@ -6,6 +6,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { AuthorizationModal } from './components/AuthorizationModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DirectorPortal } from './components/DirectorPortal';
+import { EmailReminderModal } from './components/EmailReminderModal';
 import { FilePreviewModal } from './components/FilePreviewModal';
 import { LoginView } from './components/LoginView';
 import { PendingAccessView } from './components/PendingAccessView';
@@ -63,6 +64,7 @@ import {
   updateSuspensionRecordInDb,
   upsertGardenRbd,
 } from './utils/firestoreService';
+import { sendInstitutionalEmailNotification } from './utils/emailNotifier';
 import {
   buildFullBackupPayload,
   deleteAttachmentBlob,
@@ -148,6 +150,19 @@ export default function App() {
     record: SuspensionRecord | null;
     initialStatus?: PlanningAuthorizationStatus;
   }>({ open: false, record: null });
+  const [emailReminderState, setEmailReminderState] = useState<{
+    open: boolean;
+    kind: AttachmentKind;
+    gardenName: string;
+    recordDate: string;
+    fileName: string;
+  }>({
+    open: false,
+    kind: 'evidence',
+    gardenName: '',
+    recordDate: '',
+    fileName: '',
+  });
 
   const showToast = useCallback((message: string, kind: ToastKind = 'info') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -183,6 +198,11 @@ export default function App() {
 
       if (resolved.role === 'pending' && requestedGarden) {
         await submitOrUpdateAccessRequest(firebaseUser, requestedGarden);
+        void sendInstitutionalEmailNotification(firebaseUser, {
+          eventType: 'access_request',
+          gardenName: requestedGarden,
+          displayName: firebaseUser.displayName || '',
+        });
         const refreshed = await resolveUserIdentity(firebaseUser);
         setAccessRequest(refreshed.accessRequest);
         setRole('pending');
@@ -564,6 +584,20 @@ export default function App() {
             } catch {
               // Keep upload successful even if notification write fails transiently
             }
+            void sendInstitutionalEmailNotification(user, {
+              eventType: kind === 'planning' ? 'planning_upload' : 'evidence_upload',
+              gardenName: rec.garden,
+              recordDate: rec.date,
+              fileName: file.name,
+              displayName: user.displayName || '',
+            });
+            setEmailReminderState({
+              open: true,
+              kind,
+              gardenName: rec.garden,
+              recordDate: rec.date,
+              fileName: file.name,
+            });
           }
         }
 
@@ -884,6 +918,11 @@ export default function App() {
           accessRequest={accessRequest}
           onSubmitRequest={async (gardenName) => {
             await submitOrUpdateAccessRequest(user, gardenName);
+            void sendInstitutionalEmailNotification(user, {
+              eventType: 'access_request',
+              gardenName,
+              displayName: user.displayName || '',
+            });
             await refreshIdentity(user);
             showToast('Solicitud enviada a las Encargadas EPA', 'success');
           }}
@@ -1097,6 +1136,15 @@ export default function App() {
         initialStatus={authModalState.initialStatus}
         onClose={() => setAuthModalState({ open: false, record: null })}
         onSave={handleSavePlanningAuthorization}
+      />
+
+      <EmailReminderModal
+        open={emailReminderState.open}
+        kind={emailReminderState.kind}
+        gardenName={emailReminderState.gardenName}
+        recordDate={emailReminderState.recordDate}
+        fileName={emailReminderState.fileName}
+        onClose={() => setEmailReminderState((prev) => ({ ...prev, open: false }))}
       />
     </>
   );
