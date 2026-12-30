@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Download,
   Eye,
@@ -41,6 +42,7 @@ import type {
 import { BrandWordmark, EpaStripe } from './BrandMark';
 import { NotificationsBell } from './NotificationsBell';
 import { OrientacionesSection } from './OrientacionesSection';
+import { PlanningReviewerPanel } from './PlanningReviewerPanel';
 import { TypeLabel } from './TypeLabel';
 
 interface AdminDashboardProps {
@@ -75,7 +77,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-type AdminSection = 'gardens' | 'records';
+type AdminSection = 'gardens' | 'records' | 'reviewer';
 
 export function AdminDashboard({
   currentUserUid,
@@ -238,6 +240,25 @@ export function AdminDashboard({
             </span>
             <span className="text-xs font-mono tabular-nums text-slate-500">
               {records.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFilterGarden('');
+              setSection('reviewer');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              section === 'reviewer' && !filterGarden
+                ? 'bg-indigo-50 text-indigo-800 font-semibold'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 whitespace-nowrap">
+              <ClipboardCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Revisar planificación</span>
             </span>
           </button>
         </nav>
@@ -408,7 +429,12 @@ export function AdminDashboard({
                   /
                 </span>
                 <span className="font-bold text-slate-900 truncate font-display">
-                  {filterGarden || (section === 'gardens' ? '27 Jardines Infantiles' : 'Registro general')}
+                  {filterGarden ||
+                    (section === 'reviewer'
+                      ? 'Revisor de planificaciones'
+                      : section === 'gardens'
+                        ? '27 Jardines Infantiles'
+                        : 'Registro general')}
                 </span>
               </div>
             </div>
@@ -446,6 +472,10 @@ export function AdminDashboard({
 
           {/* Content */}
           <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6 max-w-[1400px] w-full mx-auto">
+            {section === 'reviewer' && !filterGarden ? (
+              <PlanningReviewerPanel />
+            ) : (
+              <>
             {/* KPI Overview Strip */}
             {!filterGarden ? (
               <section
@@ -1191,6 +1221,8 @@ export function AdminDashboard({
                 </>
               )}
             </section>
+              </>
+            )}
 
             <OrientacionesSection compact />
           </main>
