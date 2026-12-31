@@ -31,6 +31,7 @@ import {
   getDayValue,
   getDurationLabel,
   getGardenStats,
+  getSuspensionDateStatus,
   LIMITS,
 } from '../data/gardens';
 import type {
@@ -176,6 +177,16 @@ export function AdminDashboard({
     () => (filterGarden ? getGardenStats(records, filterGarden) : null),
     [records, filterGarden],
   );
+
+  const filteredDateCounts = useMemo(() => {
+    let past = 0;
+    let pending = 0;
+    for (const r of filteredRecords) {
+      if (getSuspensionDateStatus(r.date) === 'past') past += 1;
+      else pending += 1;
+    }
+    return { past, pending };
+  }, [filteredRecords]);
 
   function handleSelectGarden(gardenName: string) {
     setFilterGarden(gardenName);
@@ -788,14 +799,34 @@ export function AdminDashboard({
             {/* Records Table */}
             <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-baseline gap-2.5">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Registro de suspensiones
-                  </h2>
-                  <span className="text-xs text-slate-500 font-mono tabular-nums">
-                    {filteredRecords.length}{' '}
-                    {filteredRecords.length === 1 ? 'registro' : 'registros'}
-                  </span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex items-baseline gap-2.5">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Registro de suspensiones
+                    </h2>
+                    <span className="text-xs text-slate-500 font-mono tabular-nums">
+                      {filteredRecords.length}{' '}
+                      {filteredRecords.length === 1 ? 'registro' : 'registros'}
+                    </span>
+                  </div>
+                  {filteredRecords.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
+                      <span className="inline-flex items-center gap-1.5 text-emerald-800">
+                        <span
+                          className="w-2.5 h-2.5 rounded-xs bg-emerald-500 border border-emerald-600/30 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Realizadas ({filteredDateCounts.past})</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-amber-800">
+                        <span
+                          className="w-2.5 h-2.5 rounded-xs bg-amber-400 border border-amber-600/30 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Pendientes ({filteredDateCounts.pending})</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -855,9 +886,18 @@ export function AdminDashboard({
                           const isCaue = r.type === 'caue';
                           const isEmergencia = r.type === 'emergencia';
                           const rbdText = r.rbd || rbds[r.garden];
+                          const dateStatus = getSuspensionDateStatus(r.date);
+                          const isPast = dateStatus === 'past';
 
                           return (
-                            <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                            <tr
+                              key={r.id}
+                              className={`border-l-4 transition-colors ${
+                                isPast
+                                  ? 'border-l-emerald-500 bg-emerald-50/55 hover:bg-emerald-50/90'
+                                  : 'border-l-amber-400 bg-amber-50/60 hover:bg-amber-50'
+                              }`}
+                            >
                               <td className="px-4 py-3 align-top">
                                 <p className="font-semibold text-slate-900 text-xs sm:text-sm leading-snug">
                                   {r.garden}
@@ -868,8 +908,19 @@ export function AdminDashboard({
                                   </p>
                                 )}
                               </td>
-                              <td className="px-4 py-3 align-top whitespace-nowrap font-mono tabular-nums text-xs sm:text-sm text-slate-700">
-                                {formatDateCL(r.date)}
+                              <td className="px-4 py-3 align-top whitespace-nowrap font-mono tabular-nums text-xs sm:text-sm text-slate-800">
+                                <span>{formatDateCL(r.date)}</span>
+                                <span
+                                  className={`block font-sans text-[11px] font-semibold mt-0.5 ${
+                                    isPast ? 'text-emerald-700' : 'text-amber-800'
+                                  }`}
+                                >
+                                  {isPast
+                                    ? 'Ya pasó'
+                                    : dateStatus === 'today'
+                                      ? 'Hoy · Pendiente'
+                                      : 'Pendiente'}
+                                </span>
                               </td>
                               <td className="px-4 py-3 align-top whitespace-nowrap">
                                 <TypeLabel type={r.type} />
@@ -1102,17 +1153,38 @@ export function AdminDashboard({
                       const isCaue = r.type === 'caue';
                       const isEmergencia = r.type === 'emergencia';
                       const rbdText = r.rbd || rbds[r.garden];
+                      const dateStatus = getSuspensionDateStatus(r.date);
+                      const isPast = dateStatus === 'past';
 
                       return (
-                        <article key={r.id} className="p-4 space-y-3">
+                        <article
+                          key={r.id}
+                          className={`p-4 space-y-3 border-l-4 ${
+                            isPast
+                              ? 'border-l-emerald-500 bg-emerald-50/55'
+                              : 'border-l-amber-400 bg-amber-50/60'
+                          }`}
+                        >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="font-semibold text-sm text-slate-900 leading-snug">
                                 {r.garden}
                               </p>
-                              <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                              <p className="text-xs text-slate-600 font-mono tabular-nums mt-0.5">
                                 {formatDateCL(r.date)}
                                 {rbdText ? ` · RBD ${rbdText}` : ''}
+                                <span
+                                  className={`font-sans font-semibold ml-1.5 ${
+                                    isPast ? 'text-emerald-700' : 'text-amber-800'
+                                  }`}
+                                >
+                                  ·{' '}
+                                  {isPast
+                                    ? 'Ya pasó'
+                                    : dateStatus === 'today'
+                                      ? 'Hoy · Pendiente'
+                                      : 'Pendiente'}
+                                </span>
                               </p>
                             </div>
                             <TypeLabel type={r.type} />

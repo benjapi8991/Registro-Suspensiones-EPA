@@ -296,6 +296,17 @@ export function formatDateCL(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+export type SuspensionDateStatus = 'past' | 'today' | 'upcoming';
+
+export function getSuspensionDateStatus(isoDate: string): SuspensionDateStatus {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return 'upcoming';
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (isoDate < todayIso) return 'past';
+  if (isoDate === todayIso) return 'today';
+  return 'upcoming';
+}
+
 export function getMonthKey(isoDate: string): string {
   if (!isoDate || isoDate.length < 7) return '';
   return isoDate.slice(0, 7);
