@@ -64,11 +64,11 @@ export const GARDENS: readonly string[] = [
   'Sala Cuna y Jardín Infantil Tañi Ruka',
   'Sala Cuna y Jardín Infantil Villa el Sol',
   'Sala Cuna Los Angelitos de San José',
-  'Sala Cuna y Jardín Infantil Casita El Sol',
+  'Sala Cuna y Jardín Infantil La Casita del Sol',
   'Sala Cuna y Jardín Infantil Mazorquita',
   'Sala Cuna y Jardín Infantil Semillita de Amor',
   'Sala Cuna y Jardín Infantil Los Capullitos',
-  'Sala Cuna y Jardín Infantil Luciérnagas',
+  'Sala Cuna y Jardín Infantil Las Luciérnagas',
   'Sala Cuna y Jardín Infantil Mirasol',
 ];
 
@@ -192,7 +192,7 @@ const LEGACY_ENTRIES: ReadonlyArray<{ legacyName: string; canonicalName: string;
   },
   {
     legacyName: 'Jardín Infantil Casita El Sol',
-    canonicalName: 'Sala Cuna y Jardín Infantil Casita El Sol',
+    canonicalName: 'Sala Cuna y Jardín Infantil La Casita del Sol',
     id: 'jardin-infantil-casita-el-sol',
   },
   {
@@ -212,7 +212,7 @@ const LEGACY_ENTRIES: ReadonlyArray<{ legacyName: string; canonicalName: string;
   },
   {
     legacyName: 'Jardín Infantil Luciérnagas',
-    canonicalName: 'Sala Cuna y Jardín Infantil Luciérnagas',
+    canonicalName: 'Sala Cuna y Jardín Infantil Las Luciérnagas',
     id: 'jardin-infantil-luciernagas',
   },
   {
@@ -236,11 +236,30 @@ for (const entry of LEGACY_ENTRIES) {
   GARDEN_CANONICAL_BY_ID[entry.id] = entry.canonicalName;
 }
 
-// Keep previous plural spelling mapped to the corrected singular name and stable ID
-GARDEN_ID_BY_SLUG[rawSlugify('Sala Cuna y Jardín Infantil Semillitas de Amor')] =
-  'jardin-infantil-semillitas-de-amor';
-GARDEN_CANONICAL_BY_SLUG[rawSlugify('Sala Cuna y Jardín Infantil Semillitas de Amor')] =
-  'Sala Cuna y Jardín Infantil Semillita de Amor';
+// Keep previous spellings mapped to the corrected canonical names and stable IDs
+const PREVIOUS_NAME_ALIASES: ReadonlyArray<{ alias: string; canonicalName: string; id: string }> = [
+  {
+    alias: 'Sala Cuna y Jardín Infantil Semillitas de Amor',
+    canonicalName: 'Sala Cuna y Jardín Infantil Semillita de Amor',
+    id: 'jardin-infantil-semillitas-de-amor',
+  },
+  {
+    alias: 'Sala Cuna y Jardín Infantil Casita El Sol',
+    canonicalName: 'Sala Cuna y Jardín Infantil La Casita del Sol',
+    id: 'jardin-infantil-casita-el-sol',
+  },
+  {
+    alias: 'Sala Cuna y Jardín Infantil Luciérnagas',
+    canonicalName: 'Sala Cuna y Jardín Infantil Las Luciérnagas',
+    id: 'jardin-infantil-luciernagas',
+  },
+];
+
+for (const item of PREVIOUS_NAME_ALIASES) {
+  const aliasSlug = rawSlugify(item.alias);
+  GARDEN_ID_BY_SLUG[aliasSlug] = item.id;
+  GARDEN_CANONICAL_BY_SLUG[aliasSlug] = item.canonicalName;
+}
 
 export function canonicalizeGardenName(name: string): string {
   const trimmed = String(name || '').trim();
