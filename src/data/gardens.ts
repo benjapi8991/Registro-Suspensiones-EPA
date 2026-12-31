@@ -24,11 +24,16 @@ export function isSuperAdminEmail(email: string | null | undefined): boolean {
   return email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
 }
 
+export function isDefaultManagedAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return MANAGED_ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}
+
 export function getAdminPermissionDocId(email: string): string {
   const lower = email.trim().toLowerCase();
-  if (lower === 'fernanda.toro@edu.slepaconcagua.gob.cl') return 'fernanda-toro';
-  if (lower === 'carola.quilodran.rojas@edu.slepaconcagua.gob.cl') return 'carola-quilodran-rojas';
-  return '';
+  if (!isInstitutionalEmail(lower)) return '';
+  const local = lower.split('@')[0] || '';
+  return local.replace(/[^a-z0-9]+/g, '-').slice(0, 128);
 }
 
 export const LIMITS = {
@@ -61,7 +66,7 @@ export const GARDENS: readonly string[] = [
   'Sala Cuna Los Angelitos de San José',
   'Sala Cuna y Jardín Infantil Casita El Sol',
   'Sala Cuna y Jardín Infantil Mazorquita',
-  'Sala Cuna y Jardín Infantil Semillitas de Amor',
+  'Sala Cuna y Jardín Infantil Semillita de Amor',
   'Sala Cuna y Jardín Infantil Los Capullitos',
   'Sala Cuna y Jardín Infantil Luciérnagas',
   'Sala Cuna y Jardín Infantil Mirasol',
@@ -197,7 +202,7 @@ const LEGACY_ENTRIES: ReadonlyArray<{ legacyName: string; canonicalName: string;
   },
   {
     legacyName: 'Jardín Infantil Semillitas de amor',
-    canonicalName: 'Sala Cuna y Jardín Infantil Semillitas de Amor',
+    canonicalName: 'Sala Cuna y Jardín Infantil Semillita de Amor',
     id: 'jardin-infantil-semillitas-de-amor',
   },
   {
@@ -230,6 +235,12 @@ for (const entry of LEGACY_ENTRIES) {
   GARDEN_CANONICAL_BY_SLUG[canonicalSlug] = entry.canonicalName;
   GARDEN_CANONICAL_BY_ID[entry.id] = entry.canonicalName;
 }
+
+// Keep previous plural spelling mapped to the corrected singular name and stable ID
+GARDEN_ID_BY_SLUG[rawSlugify('Sala Cuna y Jardín Infantil Semillitas de Amor')] =
+  'jardin-infantil-semillitas-de-amor';
+GARDEN_CANONICAL_BY_SLUG[rawSlugify('Sala Cuna y Jardín Infantil Semillitas de Amor')] =
+  'Sala Cuna y Jardín Infantil Semillita de Amor';
 
 export function canonicalizeGardenName(name: string): string {
   const trimmed = String(name || '').trim();

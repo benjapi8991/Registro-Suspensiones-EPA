@@ -2,6 +2,7 @@ export type SuspensionType = 'tecnico' | 'emergencia' | 'caue';
 export type SuspensionDuration = 'completo' | 'medio';
 export type UserRole = 'admin' | 'director' | 'pending' | null;
 export type AdminPermissionLevel = 'editor' | 'viewer';
+export type StoredAdminPermission = AdminPermissionLevel | 'revoked';
 export type AttachmentKind = 'evidence' | 'planning';
 export type ToastKind = 'success' | 'error' | 'info' | 'warning';
 export type AccessRequestStatus = 'pending' | 'approved' | 'rejected';

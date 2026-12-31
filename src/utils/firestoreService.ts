@@ -17,18 +17,19 @@ import {
 import {
   canonicalizeGardenName,
   getAdminPermissionDocId,
-  isAuthorizedAdminEmail,
+  isDefaultManagedAdminEmail,
+  isSuperAdminEmail,
   slugifyGardenId,
 } from '../data/gardens';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   AccessRequestDoc,
   AdminNotificationDoc,
-  AdminPermissionLevel,
   AdminUserDoc,
   AttachmentKind,
   DirectorProfileDoc,
   PlanningAuthorization,
+  StoredAdminPermission,
   StoredFileMeta,
   SuspensionDuration,
   SuspensionRecord,
@@ -118,9 +119,31 @@ export interface ResolvedIdentity {
 export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity> {
   const emailLower = (user.email || '').trim().toLowerCase();
 
-  // 1. Authorized Encargadas (fixed allowlist of 3 institutional emails)
-  if (isAuthorizedAdminEmail(emailLower)) {
+  // 1. Root Super Encargada (always authorized)
+  if (isSuperAdminEmail(emailLower)) {
     return { role: 'admin', directorProfile: null, accessRequest: null };
+  }
+
+  // 2. Dynamic Encargada authorization via /adminPermissions/{permId}
+  const permDocId = getAdminPermissionDocId(emailLower);
+  if (permDocId) {
+    try {
+      const permSnap = await getDoc(doc(db, 'adminPermissions', permDocId));
+      if (permSnap.exists()) {
+        const d = permSnap.data() as Record<string, unknown>;
+        const storedEmail = String(d.email || '').trim().toLowerCase();
+        const perm = String(d.permission || '');
+        if (storedEmail === emailLower && (perm === 'editor' || perm === 'viewer')) {
+          return { role: 'admin', directorProfile: null, accessRequest: null };
+        }
+        // Explicitly revoked or mismatched -> not an admin
+      } else if (isDefaultManagedAdminEmail(emailLower)) {
+        // Legacy defaults (Fernanda / Carola) keep access until explicitly revoked
+        return { role: 'admin', directorProfile: null, accessRequest: null };
+      }
+    } catch {
+      // Fail closed if permission doc cannot be verified; continue checking director/pending
+    }
   }
 
   // 3. Check /directorProfiles/{uid}
@@ -530,12 +553,15 @@ export async function revokeAdminUser(uid: string): Promise<void> {
 export async function setAdminPermission(
   superAdminUid: string,
   targetEmail: string,
-  permission: AdminPermissionLevel,
+  permission: StoredAdminPermission,
 ): Promise<void> {
   const emailLower = targetEmail.trim().toLowerCase();
+  if (isSuperAdminEmail(emailLower)) {
+    throw new Error('No se pueden modificar los permisos de la Encargada principal');
+  }
   const docId = getAdminPermissionDocId(emailLower);
   if (!docId) {
-    throw new Error('Correo no válido para asignación de permiso');
+    throw new Error('Correo institucional inválido');
   }
   const path = `adminPermissions/${docId}`;
   try {
@@ -557,6 +583,31 @@ export async function setAdminPermission(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function removeAdminAccess(
+  superAdminUid: string,
+  targetEmail: string,
+): Promise<void> {
+  const emailLower = targetEmail.trim().toLowerCase();
+  if (isSuperAdminEmail(emailLower)) {
+    throw new Error('No se puede eliminar a la Encargada principal');
+  }
+  const docId = getAdminPermissionDocId(emailLower);
+  if (!docId) {
+    throw new Error('Correo institucional inválido');
+  }
+  const path = `adminPermissions/${docId}`;
+  try {
+    if (isDefaultManagedAdminEmail(emailLower)) {
+      // Legacy default accounts must store 'revoked' so deleting the doc never restores access
+      await setAdminPermission(superAdminUid, emailLower, 'revoked');
+    } else {
+      await deleteDoc(doc(db, 'adminPermissions', docId));
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

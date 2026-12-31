@@ -19,6 +19,7 @@ import {
   formatDateCL,
   getGardenNameById,
   INSTITUTIONAL_DOMAIN,
+  isDefaultManagedAdminEmail,
   isInstitutionalEmail,
   isSuperAdminEmail,
 } from './data/gardens';
@@ -37,6 +38,7 @@ import type {
   BackupPayload,
   DirectorProfileDoc,
   PlanningAuthorizationStatus,
+  StoredAdminPermission,
   StoredFileMeta,
   SuspensionRecord,
   ToastKind,
@@ -58,6 +60,7 @@ import {
   markNotificationRead,
   reassignDirectorGarden,
   rejectAccessRequest,
+  removeAdminAccess,
   resolveUserIdentity,
   revokeDirectorProfile,
   setAdminPermission,
@@ -109,7 +112,7 @@ export default function App() {
   const [accessLoading, setAccessLoading] = useState(false);
   const [accessRequests, setAccessRequests] = useState<AccessRequestDoc[]>([]);
   const [directors, setDirectors] = useState<DirectorProfileDoc[]>([]);
-  const [adminPermissions, setAdminPermissions] = useState<Record<string, AdminPermissionLevel>>({});
+  const [adminPermissions, setAdminPermissions] = useState<Record<string, StoredAdminPermission>>({});
   const [notifications, setNotifications] = useState<AdminNotificationDoc[]>([]);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const initialNotifsLoadedRef = useRef(false);
@@ -328,25 +331,43 @@ export default function App() {
     void loadAccessData();
   }, [authReady, role, loadAccessData]);
 
-  // Live listener for per-Encargada permissions (editor / viewer)
+  // Live listener for dynamic Encargada access & permissions (editor / viewer / revoked)
+  const currentUserEmailLower = (user?.email || '').trim().toLowerCase();
   useEffect(() => {
     if (!authReady || !uid || role !== 'admin') {
       setAdminPermissions({});
       return;
     }
 
-    const permsQuery = query(collection(db, 'adminPermissions'), limit(20));
+    const permsQuery = query(collection(db, 'adminPermissions'), limit(100));
     const unsubscribe = onSnapshot(
       permsQuery,
       (snapshot) => {
-        const next: Record<string, AdminPermissionLevel> = {};
+        const next: Record<string, StoredAdminPermission> = {};
         for (const docSnap of snapshot.docs) {
           const d = docSnap.data();
-          if (typeof d.email === 'string' && (d.permission === 'editor' || d.permission === 'viewer')) {
+          if (
+            typeof d.email === 'string' &&
+            (d.permission === 'editor' ||
+              d.permission === 'viewer' ||
+              d.permission === 'revoked')
+          ) {
             next[d.email.trim().toLowerCase()] = d.permission;
           }
         }
         setAdminPermissions(next);
+
+        if (currentUserEmailLower && !isSuperAdminEmail(currentUserEmailLower)) {
+          const stored = next[currentUserEmailLower];
+          const stillAllowed =
+            stored === 'editor' ||
+            stored === 'viewer' ||
+            (!stored && isDefaultManagedAdminEmail(currentUserEmailLower));
+          if (!stillAllowed) {
+            showToast('Tu acceso al Panel de Encargadas fue revocado', 'error');
+            void signOut(auth);
+          }
+        }
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'adminPermissions');
@@ -354,7 +375,7 @@ export default function App() {
     );
 
     return unsubscribe;
-  }, [authReady, uid, role]);
+  }, [authReady, uid, role, currentUserEmailLower, showToast]);
 
   // Live notifications listener for Encargadas when directors upload documents
   useEffect(() => {
@@ -404,9 +425,13 @@ export default function App() {
 
   const userEmailLower = (user?.email || '').trim().toLowerCase();
   const isSuperAdmin = role === 'admin' && isSuperAdminEmail(userEmailLower);
+  const currentAdminPerm = adminPermissions[userEmailLower];
   const canAdminEdit =
     role === 'admin' &&
-    (isSuperAdmin || (adminPermissions[userEmailLower] || 'editor') === 'editor');
+    (isSuperAdmin ||
+      (currentAdminPerm
+        ? currentAdminPerm === 'editor'
+        : isDefaultManagedAdminEmail(userEmailLower)));
 
   // Google institutional Sign-In
   const handleGoogleLogin = useCallback(
@@ -1109,6 +1134,27 @@ export default function App() {
         directors={directors}
         onClose={() => setAccessManagerOpen(false)}
         onRefresh={() => void loadAccessData()}
+        onAddAdmin={async (email, permission) => {
+          if (!user || !isSuperAdmin) return;
+          try {
+            await setAdminPermission(user.uid, email, permission);
+            showToast(
+              `${email} agregada como ${permission === 'editor' ? 'Editora' : 'Lectora'}`,
+              'success',
+            );
+          } catch {
+            showToast('No se pudo agregar el correo de encargada', 'error');
+          }
+        }}
+        onRemoveAdmin={async (email) => {
+          if (!user || !isSuperAdmin) return;
+          try {
+            await removeAdminAccess(user.uid, email);
+            showToast(`Acceso de encargada quitado para ${email}`, 'info');
+          } catch {
+            showToast('No se pudo quitar el acceso de encargada', 'error');
+          }
+        }}
         onSetAdminPermission={async (targetEmail, permission) => {
           if (!user || !isSuperAdmin) return;
           try {

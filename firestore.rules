@@ -43,19 +43,33 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'maira.serrano.ponce@edu.slepaconcagua.gob.cl';
     }
 
-    function isManagedAdmin() {
-      return isInstitutional() && (
-        request.auth.token.email.lower() in [
-          'fernanda.toro@edu.slepaconcagua.gob.cl',
-          'carola.quilodran.rojas@edu.slepaconcagua.gob.cl'
-        ]
-      );
+    function emailToAdminDocId(emailLower) {
+      return emailLower.split('@')[0].replace('[^a-z0-9]+', '-');
     }
 
-    function adminPermDocId(emailLower) {
-      return emailLower == 'fernanda.toro@edu.slepaconcagua.gob.cl'
-        ? 'fernanda-toro'
-        : 'carola-quilodran-rojas';
+    function adminPermPath(emailLower) {
+      return /databases/$(database)/documents/adminPermissions/$(emailToAdminDocId(emailLower));
+    }
+
+    function isDefaultManagedAdminEmail(emailLower) {
+      return emailLower in [
+        'fernanda.toro@edu.slepaconcagua.gob.cl',
+        'carola.quilodran.rojas@edu.slepaconcagua.gob.cl'
+      ];
+    }
+
+    function isManagedAdmin() {
+      return isInstitutional() && (
+        (
+          exists(adminPermPath(request.auth.token.email.lower()))
+          && get(adminPermPath(request.auth.token.email.lower())).data.email.lower() == request.auth.token.email.lower()
+          && get(adminPermPath(request.auth.token.email.lower())).data.permission in ['editor', 'viewer']
+        )
+        || (
+          !exists(adminPermPath(request.auth.token.email.lower()))
+          && isDefaultManagedAdminEmail(request.auth.token.email.lower())
+        )
+      );
     }
 
     function isAdmin() {
@@ -65,15 +79,16 @@ service cloud.firestore {
     function isAdminEditor() {
       return isSuperAdmin() || (
         isManagedAdmin() && (
-          !exists(/databases/$(database)/documents/adminPermissions/$(adminPermDocId(request.auth.token.email.lower())))
-          || get(/databases/$(database)/documents/adminPermissions/$(adminPermDocId(request.auth.token.email.lower()))).data.permission == 'editor'
+          (
+            exists(adminPermPath(request.auth.token.email.lower()))
+            && get(adminPermPath(request.auth.token.email.lower())).data.permission == 'editor'
+          )
+          || (
+            !exists(adminPermPath(request.auth.token.email.lower()))
+            && isDefaultManagedAdminEmail(request.auth.token.email.lower())
+          )
         )
       );
-    }
-
-    function isManagedAdminPermMatch(permId, email) {
-      return (permId == 'fernanda-toro' && email.lower() == 'fernanda.toro@edu.slepaconcagua.gob.cl')
-        || (permId == 'carola-quilodran-rojas' && email.lower() == 'carola.quilodran.rojas@edu.slepaconcagua.gob.cl');
     }
 
     function hasDirectorProfile() {
@@ -126,7 +141,7 @@ service cloud.firestore {
       return data.keys().hasAll(['email', 'permission', 'updatedByUid', 'updatedAt'])
         && data.keys().hasOnly(['email', 'permission', 'updatedByUid', 'updatedAt'])
         && isInstitutionalEmail(data.email)
-        && data.permission in ['editor', 'viewer']
+        && data.permission in ['editor', 'viewer', 'revoked']
         && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
@@ -217,25 +232,30 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // Managed Encargada permissions (editor/viewer) — exclusively controlled by Super Encargada (Maira)
+    // Dynamic Encargada access & permissions (editor/viewer/revoked) — exclusively controlled by Super Encargada (Maira)
     match /adminPermissions/{permId} {
-      allow get: if isValidId(permId) && isAdmin();
+      allow get: if isValidId(permId) && (
+        isAdmin()
+        || (isInstitutional() && permId == emailToAdminDocId(request.auth.token.email.lower()))
+      );
       allow list: if isAdmin();
       allow create: if isSuperAdmin()
         && isValidId(permId)
         && isValidAdminPermission(incoming())
-        && isManagedAdminPermMatch(permId, incoming().email)
+        && incoming().email.lower() != 'maira.serrano.ponce@edu.slepaconcagua.gob.cl'
+        && permId == emailToAdminDocId(incoming().email.lower())
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time;
       allow update: if isSuperAdmin()
         && isValidId(permId)
         && isValidAdminPermission(incoming())
-        && isManagedAdminPermMatch(permId, incoming().email)
+        && incoming().email.lower() != 'maira.serrano.ponce@edu.slepaconcagua.gob.cl'
         && incoming().email.lower() == existing().email.lower()
+        && permId == emailToAdminDocId(incoming().email.lower())
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['permission', 'updatedByUid', 'updatedAt']);
-      allow delete: if false;
+      allow delete: if isSuperAdmin() && isValidId(permId);
     }
 
     // Director assignments — managed by editor Encargadas, PII isolated

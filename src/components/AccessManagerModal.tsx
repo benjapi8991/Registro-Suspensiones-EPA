@@ -1,14 +1,27 @@
-import { useEffect, useState } from 'react';
-import { Check, Eye, Pencil, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  AUTHORIZED_ADMIN_EMAILS,
+  Check,
+  Eye,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import {
   GARDENS,
+  INSTITUTIONAL_DOMAIN,
+  isInstitutionalEmail,
   isSuperAdminEmail,
+  MANAGED_ADMIN_EMAILS,
+  SUPER_ADMIN_EMAIL,
 } from '../data/gardens';
 import type {
   AccessRequestDoc,
   AdminPermissionLevel,
   DirectorProfileDoc,
+  StoredAdminPermission,
 } from '../types';
 
 interface AccessManagerModalProps {
@@ -16,11 +29,13 @@ interface AccessManagerModalProps {
   loading: boolean;
   isSuperAdmin: boolean;
   canEdit: boolean;
-  adminPermissions: Record<string, AdminPermissionLevel>;
+  adminPermissions: Record<string, StoredAdminPermission>;
   requests: AccessRequestDoc[];
   directors: DirectorProfileDoc[];
   onClose: () => void;
   onRefresh: () => void;
+  onAddAdmin: (email: string, permission: AdminPermissionLevel) => Promise<void>;
+  onRemoveAdmin: (email: string) => Promise<void>;
   onSetAdminPermission: (
     targetEmail: string,
     permission: AdminPermissionLevel,
@@ -41,6 +56,8 @@ export function AccessManagerModal({
   directors,
   onClose,
   onRefresh,
+  onAddAdmin,
+  onRemoveAdmin,
   onSetAdminPermission,
   onApproveDirector,
   onRejectRequest,
@@ -49,6 +66,10 @@ export function AccessManagerModal({
 }: AccessManagerModalProps) {
   const [selectedGardens, setSelectedGardens] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminPermission, setNewAdminPermission] = useState<AdminPermissionLevel>('editor');
+  const [addError, setAddError] = useState<string | null>(null);
+  const [confirmRemoveEmail, setConfirmRemoveEmail] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +81,8 @@ export function AccessManagerModal({
       defaults[dir.uid] = dir.gardenName;
     }
     setSelectedGardens(defaults);
+    setAddError(null);
+    setConfirmRemoveEmail(null);
   }, [open, requests, directors]);
 
   useEffect(() => {
@@ -70,6 +93,32 @@ export function AccessManagerModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  const activeAdminEntries = useMemo(() => {
+    const map = new Map<string, AdminPermissionLevel>();
+    map.set(SUPER_ADMIN_EMAIL.toLowerCase(), 'editor');
+
+    for (const defaultEmail of MANAGED_ADMIN_EMAILS) {
+      const lower = defaultEmail.toLowerCase();
+      const stored = adminPermissions[lower];
+      if (stored === 'revoked') continue;
+      map.set(lower, stored === 'viewer' ? 'viewer' : 'editor');
+    }
+
+    for (const [email, stored] of Object.entries(adminPermissions)) {
+      const lower = email.toLowerCase();
+      if (isSuperAdminEmail(lower)) continue;
+      if (stored === 'editor' || stored === 'viewer') {
+        map.set(lower, stored);
+      }
+    }
+
+    return Array.from(map.entries()).map(([email, permission]) => ({
+      email,
+      permission,
+      isOwner: isSuperAdminEmail(email),
+    }));
+  }, [adminPermissions]);
 
   if (!open) return null;
 
@@ -84,6 +133,35 @@ export function AccessManagerModal({
     }
   }
 
+  async function handleAddSubmit(e: FormEvent) {
+    e.preventDefault();
+    const cleaned = newAdminEmail.trim().toLowerCase();
+    setAddError(null);
+
+    if (!cleaned) {
+      setAddError('Ingresa un correo institucional.');
+      return;
+    }
+    if (!isInstitutionalEmail(cleaned)) {
+      setAddError(`El correo debe pertenecer al dominio @${INSTITUTIONAL_DOMAIN}.`);
+      return;
+    }
+    if (isSuperAdminEmail(cleaned)) {
+      setAddError('La Encargada principal ya tiene acceso total.');
+      return;
+    }
+    if (activeAdminEntries.some((entry) => entry.email === cleaned)) {
+      setAddError('Este correo ya tiene acceso al panel de Encargadas.');
+      return;
+    }
+
+    await runAction('add-admin', async () => {
+      await onAddAdmin(cleaned, newAdminPermission);
+      setNewAdminEmail('');
+      setNewAdminPermission('editor');
+    });
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -95,11 +173,11 @@ export function AccessManagerModal({
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
           <div>
             <h2 id="access-manager-title" className="font-bold text-base text-slate-900">
-              Accesos institucionales (@edu.slepaconcagua.gob.cl)
+              Accesos institucionales (@{INSTITUTIONAL_DOMAIN})
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {isSuperAdmin
-                ? 'Gestiona Directoras y define si Fernanda y Carola tienen rol Editora o Lectora.'
+                ? 'Agrega o elimina correos de Encargadas, cambia su rol (Editora/Lectora) y gestiona Directoras.'
                 : canEdit
                   ? 'Aprueba Directoras de jardín y visualiza las Encargadas autorizadas.'
                   : 'Vista de solo lectura de accesos institucionales.'}
@@ -131,26 +209,71 @@ export function AccessManagerModal({
             </p>
           )}
 
-          {/* Authorized Encargadas (Fixed 3 accounts with permission switcher for Maira) */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          {/* Dynamic Authorized Encargadas */}
+          <section className="space-y-4">
+            <div className="flex flex-col gap-1">
               <h3 className="text-sm font-bold text-slate-900">
-                Encargadas autorizadas ({AUTHORIZED_ADMIN_EMAILS.length})
+                Encargadas autorizadas ({activeAdminEntries.length})
               </h3>
+              <p className="text-xs text-slate-500">
+                {isSuperAdmin
+                  ? 'Como Encargada principal puedes agregar nuevos correos institucionales, cambiar su permiso entre Editora y Lectora o quitarles el acceso en cualquier momento.'
+                  : 'Solo estos correos institucionales pueden ingresar al Panel de Encargadas.'}
+              </p>
             </div>
-            <p className="text-xs text-slate-500">
-              {isSuperAdmin
-                ? 'Como Encargada principal puedes cambiar el acceso de Fernanda y Carola entre Editora y Lectora en cualquier momento.'
-                : 'Solo estos correos institucionales pueden ingresar al Panel de Encargadas.'}
-            </p>
+
+            {isSuperAdmin && (
+              <form
+                onSubmit={(e) => void handleAddSubmit(e)}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+              >
+                <p className="text-xs font-semibold text-slate-800">
+                  Agregar correo de encargada
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    value={newAdminEmail}
+                    onChange={(e) => {
+                      setNewAdminEmail(e.target.value);
+                      if (addError) setAddError(null);
+                    }}
+                    placeholder={`nombre.apellido@${INSTITUTIONAL_DOMAIN}`}
+                    aria-label="Correo institucional de nueva encargada"
+                    className="flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  />
+                  <select
+                    aria-label="Rol de la nueva encargada"
+                    value={newAdminPermission}
+                    onChange={(e) =>
+                      setNewAdminPermission(e.target.value as AdminPermissionLevel)
+                    }
+                    className="sm:w-36 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  >
+                    <option value="editor">Editora</option>
+                    <option value="viewer">Lectora</option>
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={busyKey === 'add-admin'}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Agregar</span>
+                  </button>
+                </div>
+                {addError && (
+                  <p className="text-xs font-medium text-rose-700" role="alert">
+                    {addError}
+                  </p>
+                )}
+              </form>
+            )}
+
             <div className="divide-y divide-slate-200 border-t border-b border-slate-200">
-              {AUTHORIZED_ADMIN_EMAILS.map((email) => {
-                const emailLower = email.toLowerCase();
-                const isOwner = isSuperAdminEmail(emailLower);
-                const perm: AdminPermissionLevel = isOwner
-                  ? 'editor'
-                  : adminPermissions[emailLower] || 'editor';
-                const busy = busyKey === `perm:${emailLower}`;
+              {activeAdminEntries.map(({ email, permission: perm, isOwner }) => {
+                const busy = busyKey === `perm:${email}` || busyKey === `del:${email}`;
+                const confirmingDelete = confirmRemoveEmail === email;
 
                 return (
                   <div
@@ -163,7 +286,7 @@ export function AccessManagerModal({
                       </p>
                       {isOwner && (
                         <p className="text-[11px] text-slate-500 mt-0.5">
-                          Control total y gestión de permisos de encargadas
+                          Control total y gestión de accesos de encargadas
                         </p>
                       )}
                     </div>
@@ -174,49 +297,92 @@ export function AccessManagerModal({
                         <span>Principal (Editora)</span>
                       </span>
                     ) : isSuperAdmin ? (
-                      <div
-                        className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0 self-start sm:self-auto"
-                        role="group"
-                        aria-label={`Permiso para ${email}`}
-                      >
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            if (perm !== 'editor') {
-                              void runAction(`perm:${emailLower}`, () =>
-                                onSetAdminPermission(emailLower, 'editor'),
-                              );
-                            }
-                          }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
-                            perm === 'editor'
-                              ? 'bg-white text-blue-800 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          <Pencil className="w-3 h-3" aria-hidden="true" />
-                          <span>Editora</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            if (perm !== 'viewer') {
-                              void runAction(`perm:${emailLower}`, () =>
-                                onSetAdminPermission(emailLower, 'viewer'),
-                              );
-                            }
-                          }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
-                            perm === 'viewer'
-                              ? 'bg-white text-amber-800 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          <Eye className="w-3 h-3" aria-hidden="true" />
-                          <span>Lectora</span>
-                        </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                        {confirmingDelete ? (
+                          <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1">
+                            <span className="text-[11px] font-semibold text-rose-800">
+                              ¿Quitar acceso?
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(`del:${email}`, async () => {
+                                  await onRemoveAdmin(email);
+                                  setConfirmRemoveEmail(null);
+                                })
+                              }
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-60"
+                            >
+                              Sí, quitar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmRemoveEmail(null)}
+                              className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div
+                              className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200"
+                              role="group"
+                              aria-label={`Permiso para ${email}`}
+                            >
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (perm !== 'editor') {
+                                    void runAction(`perm:${email}`, () =>
+                                      onSetAdminPermission(email, 'editor'),
+                                    );
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
+                                  perm === 'editor'
+                                    ? 'bg-white text-blue-800 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                <Pencil className="w-3 h-3" aria-hidden="true" />
+                                <span>Editora</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (perm !== 'viewer') {
+                                    void runAction(`perm:${email}`, () =>
+                                      onSetAdminPermission(email, 'viewer'),
+                                    );
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
+                                  perm === 'viewer'
+                                    ? 'bg-white text-amber-800 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                <Eye className="w-3 h-3" aria-hidden="true" />
+                                <span>Lectora</span>
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmRemoveEmail(email)}
+                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Quitar acceso de encargada"
+                              aria-label={`Quitar acceso de encargada a ${email}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <span
@@ -251,7 +417,7 @@ export function AccessManagerModal({
             {pendingRequests.length === 0 ? (
               <p className="text-xs text-slate-500 py-3 border-t border-slate-100">
                 No hay solicitudes pendientes. Cuando una directora ingrese por primera vez
-                con su correo @edu.slepaconcagua.gob.cl, aparecerá aquí.
+                con su correo @{INSTITUTIONAL_DOMAIN}, aparecerá aquí.
               </p>
             ) : (
               <div className="divide-y divide-slate-200 border-t border-b border-slate-200">

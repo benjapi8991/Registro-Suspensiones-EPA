@@ -63,7 +63,7 @@
     },
     "AdminPermission": {
       "title": "AdminPermission",
-      "description": "Mutable permission mode (editor or viewer) assigned by the Super Encargada to managed Encargada accounts.",
+      "description": "Dynamic access and permission mode (editor, viewer, or revoked) assigned by the Super Encargada to Encargada accounts.",
       "type": "object",
       "properties": {
         "email": {
@@ -74,7 +74,7 @@
         },
         "permission": {
           "type": "string",
-          "enum": ["editor", "viewer"]
+          "enum": ["editor", "viewer", "revoked"]
         },
         "updatedByUid": {
           "type": "string",
